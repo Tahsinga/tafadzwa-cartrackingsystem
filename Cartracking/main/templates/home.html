@@ -1,0 +1,1424 @@
+﻿{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CarTrack - Live Vehicle Tracking Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <script src="{% static 'sideBarButton.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'stlye.css' %}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 50%, #0d0e23 100%);
+      color: #e2e8f0;
+      overflow: hidden;
+    }
+
+    .main-content {
+      display: grid;
+      grid-template-columns: 250px 1fr;
+      grid-template-rows: auto 1fr auto;
+      height: 100vh;
+      gap: 0;
+    }
+
+    /* SIDEBAR STYLING */
+    .sidebar {
+      grid-column: 1;
+      grid-row: 1 / 4;
+      background: linear-gradient(180deg, #0a0e27 0%, #1a1f3a 100%);
+      border-right: 2px solid rgba(139, 92, 246, 0.3);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      z-index: 100;
+      padding: 24px 16px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    .logo-icon {
+      width: 56px;
+      height: 56px;
+      background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      color: white;
+      box-shadow: 0 8px 20px rgba(139, 92, 246, 0.4), 0 0 20px rgba(236, 72, 153, 0.2);
+      animation: logoGlow 3s ease-in-out infinite;
+    }
+    @keyframes logoGlow {
+      0%, 100% { box-shadow: 0 8px 20px rgba(139, 92, 246, 0.4), 0 0 20px rgba(236, 72, 153, 0.2); }
+      50% { box-shadow: 0 12px 30px rgba(139, 92, 246, 0.6), 0 0 30px rgba(236, 72, 153, 0.4); }
+    }
+
+    .brand h2 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 2px;
+      letter-spacing: -0.5px;
+    }
+
+    .brand .subtitle {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      color: #cbd5e1;
+      text-decoration: none;
+      transition: all 0.3s ease;
+      position: relative;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .nav-item:hover {
+      background: rgba(139, 92, 246, 0.15);
+      color: #a78bfa;
+      transform: translateX(4px);
+    }
+
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(236, 72, 153, 0.1) 100%);
+      color: #a78bfa;
+      border-left: 3px solid #8b5cf6;
+      padding-left: 11px;
+    }
+
+    .nav-item i {
+      font-size: 16px;
+    }
+
+    .nav-item .label {
+      flex: 1;
+    }
+
+    .badge {
+      background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      color: white;
+      border-radius: 20px;
+      font-size: 11px;
+      padding: 3px 8px;
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);
+    }
+
+    .badge.warning {
+      background: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(148, 163, 184, 0.15);
+      margin: 12px 0;
+    }
+
+    .sidebar-footer {
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    .user-profile {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .user-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: white;
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4);
+    }
+
+    .user-info {
+      flex: 1;
+    }
+
+    .user-info h4 {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .user-info p {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    /* TOP HEADER */
+    header.dashboard-header {
+      grid-column: 2;
+      grid-row: 1;
+      background: rgba(10, 14, 39, 0.8);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(139, 92, 246, 0.2);
+      padding: 24px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 50;
+    }
+
+    .header-title h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .header-title p {
+      font-size: 13px;
+      color: #94a3b8;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .header-btn {
+      padding: 10px 16px;
+      background: rgba(139, 92, 246, 0.1);
+      color: #a78bfa;
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.3s ease;
+    }
+
+    .header-btn:hover {
+      background: rgba(139, 92, 246, 0.2);
+      border-color: rgba(139, 92, 246, 0.5);
+    }
+
+    .header-btn.primary {
+      background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+      color: white;
+      border: none;
+      box-shadow: 0 4px 15px rgba(139, 92, 246, 0.4);
+    }
+
+    .header-btn.primary:hover {
+      opacity: 0.9;
+      transform: translateY(-2px);
+    }
+
+    /* DASHBOARD CONTENT */
+    .dashboard-content {
+      grid-column: 2;
+      grid-row: 2;
+      padding: 16px 24px;
+      overflow-y: auto;
+      background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 50%, #0d0e23 100%);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+
+    .stat-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.5) 0%, rgba(139, 92, 246, 0.08) 100%);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      border-radius: 6px;
+      padding: 6px;
+      border-left: 2px solid #8b5cf6;
+      box-shadow: 0 2px 12px rgba(139, 92, 246, 0.1);
+      transition: all 0.3s ease;
+    }
+
+    .stat-card:hover {
+      border-color: rgba(139, 92, 246, 0.4);
+      transform: translateY(-4px);
+      box-shadow: 0 8px 30px rgba(139, 92, 246, 0.2);
+    }
+
+    .stat-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .stat-card-label {
+      font-size: 8px;
+      color: #94a3b8;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0px;
+    }
+
+    .stat-card-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      box-shadow: 0 2px 6px rgba(139, 92, 246, 0.15);
+    }
+
+    .stat-card-icon.blue { background: rgba(139, 92, 246, 0.15); color: #a78bfa; }
+    .stat-card-icon.green { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
+    .stat-card-icon.orange { background: rgba(249, 115, 22, 0.15); color: #f97316; }
+    .stat-card-icon.red { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+
+    .stat-card-value {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 1px;
+    }
+
+    .stat-card-change {
+      font-size: 9px;
+      color: #94a3b8;
+    }
+
+    .panel-card .stat-card {
+      margin-bottom: 8px;
+    }
+
+    .panel-card .stat-card:last-child {
+      margin-bottom: 0;
+    }
+
+    .main-layout {
+      display: grid;
+      grid-template-columns: 1fr 200px;
+      gap: 24px;
+      height: 100%;
+    }
+
+    .map-wrapper {
+      background: rgba(30, 41, 59, 0.4);
+      backdrop-filter: blur(10px);
+      border: 2px solid rgba(139, 92, 246, 0.2);
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(139, 92, 246, 0.1);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .map-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(139, 92, 246, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .map-header h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .map-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .map-control-btn {
+      width: 36px;
+      height: 36px;
+      background: rgba(139, 92, 246, 0.1);
+      color: #a78bfa;
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .map-control-btn:hover {
+      background: rgba(139, 92, 246, 0.2);
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+    }
+
+    #map {
+      flex: 1;
+    }
+
+    /* RIGHT PANEL */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      width: 200px;
+    }
+
+    .panel-card {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.4) 0%, rgba(139, 92, 246, 0.05) 100%);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 4px 16px rgba(139, 92, 246, 0.08);
+      overflow: hidden;
+    }
+
+    .panel-card-title {
+      font-family: 'Poppins', sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-card-title i {
+      color: #a78bfa;
+      font-size: 16px;
+    }
+
+    .device-item {
+      background: rgba(15, 23, 42, 0.4);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 8px;
+      transition: all 0.3s ease;
+    }
+
+    .device-item:hover {
+      border-color: rgba(139, 92, 246, 0.4);
+      background: rgba(139, 92, 246, 0.08);
+    }
+
+    .device-item-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .device-name {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .device-status {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    .device-status.online {
+      background: rgba(34, 197, 94, 0.2);
+      color: #22c55e;
+    }
+
+    .device-status.offline {
+      background: rgba(239, 68, 68, 0.2);
+      color: #ef4444;
+    }
+
+    .device-info {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin: 4px 0;
+    }
+
+    .device-speed {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0ea5e9;
+      margin-top: 8px;
+    }
+
+    /* FOOTER */
+    footer {
+      grid-column: 2;
+      grid-row: 3;
+      background: rgba(15, 23, 42, 0.7);
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      padding: 16px 32px;
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    /* MODALS AND POPUPS */
+    .vehicleButton {
+      background: rgba(30, 41, 59, 0.95);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 12px;
+      padding: 24px;
+      color: #e2e8f0;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      z-index: 200;
+      display: none;
+      animation: modalFadeIn 0.3s ease-out;
+    }
+
+    @keyframes modalFadeIn {
+      from {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.9);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+      }
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px);
+      z-index: 199;
+      display: none;
+      animation: backdropFadeIn 0.3s ease-out;
+    }
+
+    @keyframes backdropFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .closeBtn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-size: 24px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .closeBtn:hover {
+      color: #0ea5e9;
+    }
+
+    /* HAMBURGER & SIDEBAR BACKDROP */
+    .hamburger-btn {
+      display: none;
+      background: transparent;
+      border: none;
+      color: #0ea5e9;
+      font-size: 24px;
+      cursor: pointer;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+    }
+
+    /* SCROLLBAR */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+
+    /* ANIMATIONS */
+    @keyframes pulse {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    .pulse-circle { animation: pulse 2s infinite; }
+
+    .speed-tooltip {
+      background-color: #8b5cf6 !important;
+      color: white !important;
+      border: none !important;
+      border-radius: 6px !important;
+      padding: 6px 10px !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4) !important;
+      animation: fadeInScale 0.3s ease !important;
+    }
+    
+    @keyframes fadeInScale {
+      from { opacity: 0; transform: scale(0.8); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    
+    /* ENHANCED FOOTER */
+    footer {
+      grid-column: 2;
+      grid-row: 3;
+      background: rgba(10, 14, 39, 0.8);
+      backdrop-filter: blur(10px);
+      border-top: 2px solid rgba(139, 92, 246, 0.2);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #94a3b8;
+      font-size: 13px;
+    }
+    
+    footer i {
+      color: #ec4899;
+      margin-right: 8px;
+      animation: heartBeat 1.5s ease-in-out infinite;
+    }
+    
+    @keyframes heartBeat {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); }
+    }
+
+    /* RESPONSIVE */
+    @media (max-width: 1024px) {
+      .main-layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+      .right-panel { max-height: 300px; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 768px) {
+      .main-content { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .hamburger-btn { display: block; position: absolute; top: 16px; left: 16px; z-index: 101; }
+      header.dashboard-header { grid-column: 1; padding: 16px; }
+      .header-title h1 { font-size: 20px; }
+      .dashboard-content { grid-column: 1; padding: 16px; }
+      footer { grid-column: 1; }
+      .sidebar.open { display: flex; position: fixed; top: 0; left: 0; width: 280px; height: 100vh; z-index: 102; }
+      .sidebar-backdrop.show { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.5); z-index: 101; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="sidebar-backdrop"></div>
+
+  <!-- MODAL BACKDROP -->
+  <div class="modal-backdrop"></div>
+
+  <div class="main-content">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <!-- <div class="logo">
+        <div class="logo-icon"><i class="fas fa-satellite-dish"></i></div>
+        <div class="brand">
+          <h2>CarTrack</h2>
+          <p class="subtitle">Live Tracking</p>
+        </div>
+      </div> -->
+
+      <!-- DEVICE SELECTOR -->
+      <div style="margin-bottom: 20px;">
+        <label style="display: block; font-size: 11px; color: #94a3b8; text-transform: uppercase; margin-bottom: 8px; font-weight: 600;">Select Device</label>
+        <select id="deviceSelector" style="width: 100%; padding: 10px 12px; background: rgba(30, 41, 59, 0.8); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 8px; font-size: 13px; cursor: pointer; transition: all 0.3s ease;">
+          <option value="all">All Devices</option>
+        </select>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="#" class="nav-item active">
+          <i class="fas fa-map-marker-alt"></i>
+          <span class="label">Dashboard</span>
+          <span class="badge" id="dashboardBadge">0</span>
+        </a>
+        <a href="#" class="nav-item" id="SideBar-vehicleButton">
+          <i class="fas fa-car"></i>
+          <span class="label">Vehicles</span>
+          <span class="badge" id="vehiclesBadge">0</span>
+        </a>
+        <a href="#" class="nav-item" id="driversBtn">
+          <i class="fas fa-user"></i>
+          <span class="label">Management</span>
+          <span class="badge" id="driversBadge">0</span>
+        </a>
+        <a href="#" class="nav-item" id="analyticsBtn">
+          <i class="fas fa-chart-line"></i>
+          <span class="label">Analytics</span>
+          <span class="badge" id="analyticsBadge">0</span>
+        </a>
+      <div class="divider"></div>
+
+      <a href="#" class="nav-item" id="databaseBtn">
+        <i class="fas fa-database"></i>
+        <span class="label">Database</span>
+      </a>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="user-avatar">T</div>
+          <div class="user-info">
+            <h4>Admin</h4>
+            <p>Administrator</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div class="dashboard-content">
+      <!-- MAIN LAYOUT -->
+      <div class="main-layout">
+        <!-- MAP -->
+        <div class="map-wrapper">
+          <div class="map-header">
+            <h3><i class="fas fa-map"></i> Live Map</h3>
+            <div class="map-controls">
+              <button class="map-control-btn" id="center-server-btn" title="Center"><i class="fas fa-dot-circle"></i></button>
+            </div>
+          </div>
+          <div id="map"></div>
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="right-panel">
+          <!-- STATS CARDS -->
+          <div class="panel-card">
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-card-label">Active Vehicles</span>
+                <div class="stat-card-icon blue"><i class="fas fa-car"></i></div>
+              </div>
+              <div class="stat-card-value" id="activeVehicles">0</div>
+              <div class="stat-card-change">Status Overview</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-card-label">Total Distance</span>
+                <div class="stat-card-icon green"><i class="fas fa-road"></i></div>
+              </div>
+              <div class="stat-card-value" id="totalDistance">0</div>
+              <div class="stat-card-change">km</div>
+            </div>
+
+            <div class="stat-card">
+              <div class="stat-card-header">
+                <span class="stat-card-label">Avg Speed</span>
+                <div class="stat-card-icon orange"><i class="fas fa-gauge"></i></div>
+              </div>
+              <div class="stat-card-value" id="avgSpeed">0</div>
+              <div class="stat-card-change">km/h</div>
+            </div>
+          </div>
+
+          <!-- ACTIVE DEVICES -->
+          <div class="panel-card">
+            <div class="panel-card-title">
+              <i class="fas fa-signal"></i>
+              Active Devices
+            </div>
+            <div id="activeDevicesList">
+              <!-- Dynamically populated by JavaScript -->
+            </div>
+          </div>
+
+          <!-- ALERTS -->
+          <div class="panel-card">
+            <div class="panel-card-title">
+              <i class="fas fa-bell"></i>
+              Alerts
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+              <!-- Dynamically populated by JavaScript -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER -->
+    <!-- <footer>
+      <i class="fas fa-shield-alt"></i> CarTrack © 2025 Real-time Vehicle Tracking
+    </footer> -->
+  </div>
+
+  <!-- MODALS -->
+
+  <div id="analyticsPopup" class="vehicleButton" style="width: 800px; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+      <h4 style="margin:0; font-family: Poppins; font-size: 18px;">Analytics</h4>
+      <button class="closeBtn" data-close><i class="fas fa-times"></i></button>
+    </div>
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px;">
+      <div style="background: rgba(14, 165, 233, 0.1); padding: 12px; border-radius: 8px; text-align: center;">
+        <p style="margin: 0 0 4px 0; font-size: 11px; color: #94a3b8;">Max Speed</p>
+        <p style="margin: 0; font-size: 20px; font-weight: 700; color: #0ea5e9;" id="maxSpeed">0</p>
+      </div>
+      <div style="background: rgba(34, 197, 94, 0.1); padding: 12px; border-radius: 8px; text-align: center;">
+        <p style="margin: 0 0 4px 0; font-size: 11px; color: #94a3b8;">Avg Speed</p>
+        <p style="margin: 0; font-size: 20px; font-weight: 700; color: #22c55e;" id="avgSpeed2">0</p>
+      </div>
+      <div style="background: rgba(249, 115, 22, 0.1); padding: 12px; border-radius: 8px; text-align: center;">
+        <p style="margin: 0 0 4px 0; font-size: 11px; color: #94a3b8;">Points</p>
+        <p style="margin: 0; font-size: 20px; font-weight: 700; color: #f97316;" id="totalPoints">0</p>
+      </div>
+      <div style="background: rgba(239, 68, 68, 0.1); padding: 12px; border-radius: 8px; text-align: center;">
+        <p style="margin: 0 0 4px 0; font-size: 11px; color: #94a3b8;">Status</p>
+        <p style="margin: 0; font-size: 20px; font-weight: 700; color: #ef4444;" id="deviceStatus">Idle</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="alertsPopup" class="vehicleButton" style="width: 800px; max-height: 500px; overflow-y: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+      <h4 style="margin:0; font-family: Poppins; font-size: 18px;">Alerts</h4>
+      <button class="closeBtn" data-close><i class="fas fa-times"></i></button>
+    </div>
+    <div id="alertsList" style="display: flex; flex-direction: column; gap: 12px;"></div>
+  </div>
+
+  <div id="databasePopup" class="vehicleButton" style="width: 900px; max-height: 600px; overflow-y: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+      <h4 style="margin:0; font-family: Poppins; font-size: 18px;">📊 Database Status</h4>
+      <button class="closeBtn" data-close><i class="fas fa-times"></i></button>
+    </div>
+    <div id="databaseStats" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-height: 500px; overflow-y: auto;">
+      <div style="text-align: center; color: #94a3b8; padding: 20px;">Loading device statistics...</div>
+    </div>
+  </div>
+
+  <!-- DEVICES MANAGEMENT MODAL -->
+  <div id="devicesPopup" class="vehicleButton" style="width: 800px; max-height: 600px; overflow-y: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed; display: none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+      <h4 style="margin:0; font-family: Poppins; font-size: 18px;"><i class="fas fa-car"></i> Manage Devices</h4>
+      <button class="closeBtn" data-close><i class="fas fa-times"></i></button>
+    </div>
+    <div id="devicesList" style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="text-align: center; color: #94a3b8; padding: 20px;">Loading devices...</div>
+    </div>
+  </div>
+
+  <!-- LEAFLET & SCRIPTS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <script>
+    // Initialize map
+    const map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([-17.8292, 31.0522], 18);
+    // Use MapTiler Streets for 'Map' view (shows street/building names)
+    const mapTilerLayer = L.tileLayer('https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=mEX3WSoJnyYI9X38En4E', {
+      maxZoom: 20,
+      attribution: '&copy; <a href="https://www.maptiler.com/copyright/">MapTiler</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    });
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
+    L.control.layers({ 'Map': mapTilerLayer, 'Satellite': satelliteLayer }, null, { position: 'topright' }).addTo(map);
+
+    function createCarIcon(color = '#0ea5e9', size = 24) {
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 24 24'><rect x='2' y='8' rx='2' ry='2' width='20' height='6' fill='${color}'/><path d='M6 8 L8 5 L16 5 L18 8 Z' fill='${color}'/><circle cx='7' cy='17' r='1.8' fill='#0b1220'/><circle cx='17' cy='17' r='1.8' fill='#0b1220'/></svg>`;
+      const url = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+      return L.icon({ iconUrl: url, iconSize: [size, size], iconAnchor: [size/2, size/2] });
+    }
+
+    const deviceClusterGroup = L.markerClusterGroup({ chunkedLoading: true });
+    map.addLayer(deviceClusterGroup);
+    const deviceMarkers = new Map();
+    const deviceCircles = new Map();
+    let firstDevice = true;
+
+    async function fetchDevices() {
+      try {
+        const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('API error');
+        const data = await res.json();
+        lastFetchedDevices = data.devices || [];
+        const seenIds = new Set();
+        const TIMEOUT = 30000;
+        let totalDistance = 0;
+        let totalSpeed = 0;
+        let onlineCount = 0;
+
+        (data.devices || []).forEach(d => {
+          // Filter by selected device
+          if (selectedDevice !== 'all' && d.identifier !== selectedDevice) {
+            return;
+          }
+
+          const id = d.identifier;
+          const lat = parseFloat(d.lat);
+          const lng = parseFloat(d.lng);
+          if (!isFinite(lat) || !isFinite(lng)) return;
+
+          const isOffline = d.last_seen ? (Date.now() - new Date(d.last_seen).getTime()) > TIMEOUT : true;
+          const color = isOffline ? '#ef4444' : '#22c55e';
+          seenIds.add(id);
+
+          if (!isOffline) {
+            onlineCount++;
+            const deviceSpeed = parseFloat(d.speed) || 0;
+            totalSpeed += deviceSpeed;
+          }
+
+          const popup = `<div style="color:#1e293b; padding: 8px;"><strong style="font-size: 14px;">${d.name || id}</strong><br/><span style="font-size: 12px; font-weight: 600;">📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}</span><br/><span style="font-size: 11px; color: #666;">Speed: ${(d.speed || 0).toFixed(1)} km/h</span></div>`;
+
+          if (deviceMarkers.has(id)) {
+            const m = deviceMarkers.get(id);
+            m.setLatLng([lat, lng]);
+            m.setIcon(createCarIcon(color, 28));
+            m.getPopup() && m.getPopup().setContent(popup);
+            
+            // (Removed: No circle overlay update)
+          } else {
+            const m = L.marker([lat, lng], { icon: createCarIcon(color, 28) });
+            deviceClusterGroup.addLayer(m);
+            m.bindPopup(popup);
+            m.bindTooltip(`${isOffline ? '🔴' : '🟢'} ${(d.speed || 0).toFixed(1)} km/h`, { permanent: true, className: 'speed-tooltip' });
+            deviceMarkers.set(id, m);
+            
+            // (Removed: No circle overlay for device area)
+            deviceCircles.set(id, null);
+            
+            // Zoom to first device on initial load
+            if (firstDevice) {
+              map.setView([lat, lng], 18);
+              m.openPopup();
+              firstDevice = false;
+            }
+          }
+        });
+
+        deviceMarkers.forEach((m, id) => {
+          const shouldKeep = seenIds.has(id) && (selectedDevice === 'all' || id === selectedDevice);
+          
+          if (!shouldKeep) { 
+            deviceClusterGroup.removeLayer(m); 
+            deviceMarkers.delete(id);
+            // (Removed: No circle overlay removal)
+          }
+        });
+
+        // Update stats with live data
+        const devices = data.devices || [];
+        const displayCount = selectedDevice === 'all' ? devices.length : (devices.find(d => d.identifier === selectedDevice) ? 1 : 0);
+        
+        document.getElementById('activeVehicles').textContent = displayCount;
+        const avgSpeedValue = onlineCount > 0 ? Math.round(totalSpeed / onlineCount) : 0;
+        document.getElementById('avgSpeed').textContent = avgSpeedValue;
+        console.log(`✓ Speed Updated: ${avgSpeedValue} km/h (${onlineCount} online devices, total: ${totalSpeed})`);
+        
+        // Update sidebar badges with live data
+        document.getElementById('dashboardBadge').textContent = devices.length;
+        document.getElementById('vehiclesBadge').textContent = displayCount;
+
+        // Fetch location history to calculate total distance and records
+        try {
+          let combinedDistance = 0;
+          let totalRecords = 0;
+          let speedViolations = 0;
+          
+          // Use server-side distance calculation for accuracy
+          const devicesToProcess = selectedDevice === 'all' ? devices : devices.filter(d => d.identifier === selectedDevice);
+          
+          for (const device of devicesToProcess) {
+            const distRes = await fetch(`/api/distance/?device_id=${device.identifier}&_=${Date.now()}`, { cache: 'no-store' });
+            if (distRes.ok) {
+              const distData = await distRes.json();
+              combinedDistance += distData.total_distance_km || 0;
+              totalRecords += distData.total_records || 0;
+              console.log(`📍 ${device.identifier}: ${distData.total_distance_km} km (${distData.total_records} records, ${distData.segments_with_movement} movements)`);
+            }
+            
+            // Also fetch for speed violations
+            const histRes = await fetch(`/api/history/?device_id=${device.identifier}&_=${Date.now()}`, { cache: 'no-store' });
+            if (histRes.ok) {
+              const histData = await histRes.json();
+              const locations = histData.locations || [];
+              speedViolations += locations.filter(loc => (loc.speed || 0) > 100).length;
+            }
+          }
+          document.getElementById('totalDistance').textContent = combinedDistance.toFixed(2);
+          document.getElementById('speedLimitBadge').textContent = speedViolations > 0 ? speedViolations : '✓';
+          document.getElementById('analyticsBadge').textContent = onlineCount;
+          document.getElementById('historyBadge').textContent = totalRecords;
+          console.log(`✓ DISTANCE UPDATE: ${combinedDistance.toFixed(2)} km | Total Records: ${totalRecords} | Violations: ${speedViolations}`);
+        } catch (err) { console.error('❌ Distance calculation error:', err); }
+
+        // Update Active Devices list dynamically
+        const devicesList = document.getElementById('activeDevicesList');
+        if (devicesList) {
+          const filteredDevices = selectedDevice === 'all' 
+            ? devices 
+            : devices.filter(d => d.identifier === selectedDevice);
+          
+          devicesList.innerHTML = filteredDevices.length > 0 
+            ? filteredDevices.map(d => {
+                const isOffline = d.last_seen ? (Date.now() - new Date(d.last_seen).getTime()) > TIMEOUT : true;
+                return `<div class="device-item">
+                  <div class="device-item-header">
+                    <span class="device-name">${d.name || d.identifier}</span>
+                    <span class="device-status ${isOffline ? 'offline' : 'online'}">${isOffline ? '🔴' : '🟢'}</span>
+                  </div>
+                  <div class="device-info">Lat: ${parseFloat(d.lat).toFixed(4)} Lng: ${parseFloat(d.lng).toFixed(4)}</div>
+                  <div class="device-speed">${(d.speed || 0).toFixed(1)} km/h</div>
+                </div>`;
+              }).join('')
+            : '<div style="text-align: center; padding: 24px; color: #94a3b8; font-size: 13px;">No devices connected</div>';
+        }
+
+        // Fetch and update alerts
+        fetchAlerts();
+      } catch (err) { console.error(err); }
+    }
+
+    async function fetchAlerts() {
+      try {
+        const res = await fetch('/api/alerts/?_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('Alerts API error');
+        const data = await res.json();
+        const alerts = data.alerts || [];
+        
+        const alertsContainer = document.querySelector('.panel-card:nth-of-type(2) > div:last-child');
+        if (alertsContainer) {
+          if (alerts.length > 0) {
+            alertsContainer.innerHTML = alerts.map(alert => {
+              const iconMap = { 
+                'speed': 'fa-exclamation-circle', 
+                'offline': 'fa-warning',
+                'stationary': 'fa-pause-circle',
+                'system': 'fa-check-circle'
+              };
+              const colorMap = {
+                'speed': 'rgba(239, 68, 68, 0.1)',
+                'offline': 'rgba(249, 115, 22, 0.1)',
+                'stationary': 'rgba(249, 115, 22, 0.1)',
+                'system': 'rgba(34, 197, 94, 0.1)'
+              };
+              const textColorMap = {
+                'speed': '#fca5a5',
+                'offline': '#fed7aa',
+                'stationary': '#fed7aa',
+                'system': '#86efac'
+              };
+              const type = alert.alert_type || 'system';
+              return `<div style="display: flex; align-items: center; gap: 8px; padding: 8px; background: ${colorMap[type] || 'rgba(148, 163, 184, 0.1)'}; border-radius: 6px; color: ${textColorMap[type] || '#cbd5e1'}; font-size: 12px;">
+                <i class="fas ${iconMap[type] || 'fa-info-circle'}"></i>
+                <span>${alert.device_name || alert.device}: ${alert.message}</span>
+              </div>`;
+            }).join('');
+          } else {
+            alertsContainer.innerHTML = '<div style="text-align: center; padding: 16px; color: #94a3b8; font-size: 12px;"><i class="fas fa-check-circle" style="color: #22c55e; margin-right: 8px;"></i>System online</div>';
+          }
+        }
+      } catch (err) { console.error('Alerts fetch error:', err); }
+    }
+
+    fetchDevices();
+    setInterval(fetchDevices, 5000);
+
+    // Device selector functionality
+    const deviceSelector = document.getElementById('deviceSelector');
+    let selectedDevice = 'all';
+    let selectedDeviceCircle = null;
+    let lastFetchedDevices = [];
+
+    deviceSelector?.addEventListener('change', (e) => {
+      selectedDevice = e.target.value;
+      console.log(`🎯 Device Focus Changed to: ${selectedDevice}`);
+      
+      // Remove previous circle around selected device
+      if (selectedDeviceCircle) {
+        map.removeLayer(selectedDeviceCircle);
+        selectedDeviceCircle = null;
+      }
+      
+      // Clear map and redraw with selected device
+      deviceMarkers.forEach((marker, id) => {
+        if (selectedDevice !== 'all' && id !== selectedDevice) {
+          deviceClusterGroup.removeLayer(marker);
+        }
+      });
+      deviceCircles.forEach((circle, id) => {
+        if (selectedDevice !== 'all' && id !== selectedDevice) {
+          if (circle) map.removeLayer(circle);
+        }
+      });
+      
+      // Focus on selected device and add circle
+      if (selectedDevice !== 'all') {
+        const deviceData = lastFetchedDevices.find(d => d.identifier === selectedDevice);
+        if (deviceData && deviceMarkers.has(selectedDevice)) {
+          const marker = deviceMarkers.get(selectedDevice);
+          const markerLatLng = marker.getLatLng();
+          
+          // Zoom to device
+          map.setView(markerLatLng, 18);
+          marker.openPopup();
+          
+          // Determine if device is online or offline
+          const TIMEOUT = 30000;
+          const isOffline = deviceData.last_seen ? (Date.now() - new Date(deviceData.last_seen).getTime()) > TIMEOUT : true;
+          const color = isOffline ? '#ef4444' : '#22c55e';
+          
+          // Add circle around selected device
+          selectedDeviceCircle = L.circle([markerLatLng.lat, markerLatLng.lng], {
+            radius: 100,
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.2,
+            weight: 3,
+            className: 'selected-device-circle'
+          }).addTo(map);
+          
+          console.log(`✓ Circle added around ${selectedDevice} (${isOffline ? 'offline' : 'online'})`);
+        }
+      }
+      
+      // Trigger immediate update
+      fetchDevices();
+    });
+
+    // Update device selector options
+    async function updateDeviceSelector() {
+      try {
+        const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const devices = data.devices || [];
+        
+        // Update selector options
+        const currentValue = deviceSelector.value;
+        const options = '<option value="all">All Devices</option>' + 
+          devices.map(d => `<option value="${d.identifier}">${d.name || d.identifier}</option>`).join('');
+        deviceSelector.innerHTML = options;
+        deviceSelector.value = currentValue;
+      } catch (err) { console.error('Device selector update error:', err); }
+    }
+
+    // Initial update and periodic updates
+    updateDeviceSelector();
+    setInterval(updateDeviceSelector, 10000);
+
+    // Hamburger menu
+    document.getElementById('hamburger-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelector('.sidebar').classList.toggle('open');
+      document.querySelector('.sidebar-backdrop').classList.toggle('show');
+    });
+
+    document.querySelector('.sidebar-backdrop')?.addEventListener('click', () => {
+      document.querySelector('.sidebar').classList.remove('open');
+      document.querySelector('.sidebar-backdrop').classList.remove('show');
+    });
+
+    // Modal handlers with live data fetching
+    document.getElementById('speedLimitBtn')?.addEventListener('click', async (e) => { 
+      e.preventDefault();
+      document.querySelector('.modal-backdrop').style.display = 'block';
+      document.getElementById('speedLimitPopup').style.display = 'block';
+      // Fetch speed violations data
+      try {
+        const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        const devices = data.devices || [];
+        let speedViolations = 0;
+        let maxSpeed = 0;
+        const SPEED_LIMIT = 100;
+        
+        for (const device of devices) {
+          const histRes = await fetch(`/api/history/?device_id=${device.identifier}&_=${Date.now()}`, { cache: 'no-store' });
+          if (histRes.ok) {
+            const histData = await histRes.json();
+            const locations = histData.locations || [];
+            locations.forEach(loc => {
+              if ((loc.speed || 0) > SPEED_LIMIT) speedViolations++;
+              if ((loc.speed || 0) > maxSpeed) maxSpeed = loc.speed || 0;
+            });
+          }
+        }
+        document.getElementById('currentSpeedLimit').textContent = '100';
+      } catch (err) { console.error('Speed limit error:', err); }
+    });
+    
+    document.getElementById('analyticsBtn')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      document.querySelector('.modal-backdrop').style.display = 'block';
+      document.getElementById('analyticsPopup').style.display = 'block';
+      // Fetch analytics data
+      try {
+        const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        const devices = data.devices || [];
+        let maxSpeed = 0, totalAvg = 0, totalPoints = 0;
+        let onlineCount = 0;
+        
+        for (const device of devices) {
+          if (!device.last_seen || (Date.now() - new Date(device.last_seen).getTime()) <= 30000) {
+            onlineCount++;
+            totalAvg += (device.speed || 0);
+          }
+          const histRes = await fetch(`/api/history/?device_id=${device.identifier}&_=${Date.now()}`, { cache: 'no-store' });
+          if (histRes.ok) {
+            const histData = await histRes.json();
+            const locations = histData.locations || [];
+            totalPoints += locations.length;
+            locations.forEach(loc => {
+              if ((loc.speed || 0) > maxSpeed) maxSpeed = loc.speed || 0;
+            });
+          }
+        }
+        document.getElementById('maxSpeed').textContent = Math.round(maxSpeed);
+        document.getElementById('avgSpeed2').textContent = onlineCount > 0 ? Math.round(totalAvg / onlineCount) : '0';
+        document.getElementById('totalPoints').textContent = totalPoints;
+        document.getElementById('deviceStatus').textContent = onlineCount > 0 ? 'Active' : 'Idle';
+      } catch (err) { console.error('Analytics error:', err); }
+    });
+    
+    document.getElementById('historyBtn')?.addEventListener('click', async (e) => { 
+      e.preventDefault();
+      document.getElementById('historyPopup').style.display = 'block';
+      // Fetch history data
+      try {
+        const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        const devices = data.devices || [];
+        let totalDist = 0, totalSpd = 0, maxSpd = 0, totalRecords = 0;
+        
+        for (const device of devices) {
+          const histRes = await fetch(`/api/history/?device_id=${device.identifier}&_=${Date.now()}`, { cache: 'no-store' });
+          if (histRes.ok) {
+            const histData = await histRes.json();
+            const locations = histData.locations || [];
+            totalRecords += locations.length;
+            
+            for (let i = 1; i < locations.length; i++) {
+              const prev = locations[i - 1];
+              const curr = locations[i];
+              const R = 6371;
+              const dLat = (curr.lat - prev.lat) * Math.PI / 180;
+              const dLng = (curr.lng - prev.lng) * Math.PI / 180;
+              const a = Math.sin(dLat/2) * Math.sin(dLat/2) + 
+                        Math.cos(prev.lat * Math.PI / 180) * Math.cos(curr.lat * Math.PI / 180) * 
+                        Math.sin(dLng/2) * Math.sin(dLng/2);
+              const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+              totalDist += R * c;
+            }
+            
+            locations.forEach(loc => {
+              totalSpd += (loc.speed || 0);
+              if ((loc.speed || 0) > maxSpd) maxSpd = loc.speed || 0;
+            });
+          }
+        }
+        document.getElementById('historyTotalDistance').textContent = Math.round(totalDist) + ' km';
+        document.getElementById('historyAvgSpeed').textContent = totalRecords > 0 ? Math.round(totalSpd / totalRecords) : '0';
+        document.getElementById('historyMaxSpeed').textContent = Math.round(maxSpd);
+        document.getElementById('historyTotalTime').textContent = totalRecords > 0 ? Math.round(totalRecords / 60) + 'h' : '0h';
+      } catch (err) { console.error('History error:', err); }
+    });
+    
+    document.getElementById('databaseBtn')?.addEventListener('click', async (e) => { 
+      e.preventDefault();
+      document.querySelector('.modal-backdrop').style.display = 'block';
+      document.getElementById('databasePopup').style.display = 'block';
+      // Fetch database statistics
+      try {
+        const res = await fetch('/api/device-stats/?_=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        const devices = data.devices || [];
+        
+        const statsHtml = devices.map(d => `
+          <div style="background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); padding: 12px; border-radius: 8px;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+              <strong style="color: #0ea5e9;">${d.device_id}</strong>
+              <span style="color: ${d.status === 'online' ? '#22c55e' : '#ef4444'}; font-weight: 600;">
+                ${d.status === 'online' ? '🟢 Online' : '🔴 Offline'}
+              </span>
+            </div>
+            <div style="font-size: 12px; color: #cbd5e1; line-height: 1.6;">
+              <div>📍 Total Records: <strong style="color: #0ea5e9;">${d.total_locations}</strong></div>
+              <div>📅 First: ${d.first_recorded ? new Date(d.first_recorded).toLocaleString() : 'N/A'}</div>
+              <div>📅 Last: ${d.last_recorded ? new Date(d.last_recorded).toLocaleString() : 'N/A'}</div>
+              <div>📌 Last Position: ${d.last_location ? d.last_location.lat.toFixed(5) + ', ' + d.last_location.lng.toFixed(5) : 'N/A'}</div>
+            </div>
+          </div>
+        `).join('');
+        
+        document.getElementById('databaseStats').innerHTML = statsHtml || '<div style="text-align: center; color: #94a3b8; padding: 20px;">No devices found in database</div>';
+        console.log('✓ Database Stats:', data);
+      } catch (err) { console.error('Database stats error:', err); }
+    });
+    
+    document.getElementById('alertsBtn')?.addEventListener('click', (e) => { 
+      e.preventDefault();
+      document.querySelector('.modal-backdrop').style.display = 'block';
+      document.getElementById('alertsPopup').style.display = 'block';
+      // Populate alerts list
+      try {
+        const alertsList = document.getElementById('alertsList');
+        const alertsContainer = document.querySelector('.panel-card:nth-of-type(2) > div:last-child');
+        if (alertsContainer) {
+          alertsList.innerHTML = alertsContainer.innerHTML;
+        }
+      } catch (err) { console.error('Alerts list error:', err); }
+    });
+
+    // Vehicles button handler
+    document.getElementById('SideBar-vehicleButton')?.addEventListener('click', async (e) => {
+      e.preventDefault();
+      document.querySelector('.modal-backdrop').style.display = 'block';
+      const devicesPopup = document.getElementById('devicesPopup');
+      devicesPopup.style.display = 'block';
+      
+      try {
+        const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('Failed to fetch devices');
+        const data = await res.json();
+        const devices = data.devices || [];
+        
+        const devicesList = document.getElementById('devicesList');
+        if (devices.length === 0) {
+          devicesList.innerHTML = '<div style="text-align: center; color: #94a3b8; padding: 20px;">No devices connected</div>';
+          return;
+        }
+        
+        devicesList.innerHTML = devices.map(d => {
+          const isOffline = d.last_seen ? (Date.now() - new Date(d.last_seen).getTime()) > 30000 : true;
+          return `
+            <div style="background: rgba(30, 41, 59, 0.8); padding: 16px; border-radius: 8px; border-left: 4px solid ${isOffline ? '#ef4444' : '#22c55e'}; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-weight: 600; font-size: 14px; color: #e2e8f0; margin-bottom: 8px;">
+                  🚗 ${d.name || d.identifier}
+                </div>
+                <div style="font-size: 12px; color: #cbd5e1; line-height: 1.6;">
+                  <div>Status: <span style="color: ${isOffline ? '#ef4444' : '#22c55e'}; font-weight: 600;">${isOffline ? '🔴 Offline' : '🟢 Online'}</span></div>
+                  <div>Location: <span style="color: #0ea5e9;">${parseFloat(d.lat).toFixed(4)}, ${parseFloat(d.lng).toFixed(4)}</span></div>
+                  <div>Speed: <span style="color: #0ea5e9;">${(d.speed || 0).toFixed(1)} km/h</span></div>
+                </div>
+              </div>
+              <button onclick="deleteDevice('${d.identifier}')" style="padding: 10px 16px; background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 6px; cursor: pointer; font-weight: 600; transition: all 0.3s ease; font-size: 13px;">
+                <i class="fas fa-trash"></i> Delete
+              </button>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error('Error loading devices:', err);
+        document.getElementById('devicesList').innerHTML = '<div style="text-align: center; color: #ef4444; padding: 20px;">Error loading devices</div>';
+      }
+    });
+
+    // Delete device function
+    window.deleteDevice = async function(deviceId) {
+      if (!confirm(`Are you sure you want to delete device "${deviceId}"? This action cannot be undone.`)) {
+        return;
+      }
+      
+      try {
+        const res = await fetch('/api/device/delete/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device_id: deviceId })
+        });
+        
+        if (!res.ok) throw new Error('Failed to delete device');
+        const data = await res.json();
+        
+        alert(data.message || 'Device deleted successfully');
+        
+        // Refresh the devices list
+        document.getElementById('SideBar-vehicleButton').click();
+      } catch (err) {
+        console.error('Error deleting device:', err);
+        alert('Error deleting device: ' + err.message);
+      }
+    };
+
+    document.querySelectorAll('.closeBtn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const modal = btn.closest('.vehicleButton');
+        if (modal) {
+          modal.style.display = 'none';
+          document.querySelector('.modal-backdrop').style.display = 'none';
+        }
+      });
+    });
+
+    // Close modals on backdrop click
+    document.querySelectorAll('.vehicleButton').forEach(modal => {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          modal.style.display = 'none';
+          document.querySelector('.modal-backdrop').style.display = 'none';
+        }
+      });
+    });
+
+    // Close modals on modal backdrop click
+    document.querySelector('.modal-backdrop')?.addEventListener('click', () => {
+      document.querySelectorAll('.vehicleButton').forEach(modal => {
+        modal.style.display = 'none';
+      });
+      document.querySelector('.modal-backdrop').style.display = 'none';
+    });
+  </script>
+</body>
+</html>
