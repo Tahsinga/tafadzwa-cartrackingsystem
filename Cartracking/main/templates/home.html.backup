@@ -1,0 +1,2011 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CarTrack - Car Tracking Dashboard</title>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Leaflet CSS (replace Google Maps usage with Leaflet + OSM) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- MarkerCluster CSS to improve performance when many markers are present -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <script src="{% static 'sideBarButton.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'stlye.css' %}">
+  <!-- Chart.js for analytics graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @keyframes pulse {
+      0% {
+        r: 15;
+        stroke-width: 3;
+        opacity: 1;
+      }
+      100% {
+        r: 50;
+        stroke-width: 1;
+        opacity: 0;
+      }
+    }
+    .pulse-circle {
+      animation: pulse 2s infinite;
+    }
+    .speed-tooltip {
+      background-color: #0066cc !important;
+      color: white !important;
+      border: none !important;
+      border-radius: 4px !important;
+      padding: 4px 8px !important;
+      font-size: 12px !important;
+      font-weight: bold !important;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3) !important;
+    }
+    .speed-tooltip::before {
+      border-top-color: #0066cc !important;
+    }
+    @keyframes fadeOut {
+      0% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-10px);
+      }
+    }
+  </style>
+
+</head>
+<body>
+
+  <!-- Sidebar backdrop -->
+  <div class="sidebar-backdrop"></div>
+  
+  <!-- Main Content -->
+  <div class="main-content">
+    <!-- Top translucent white-ish search bar -->
+    {% comment %} <header class="top-search" role="search" aria-label="Top search">
+      <div class="header-left">
+        <div class="search-bar">
+          <i class="fas fa-search" aria-hidden="true"></i>
+          <input id="top-search-input" type="search" placeholder="Search vehicles, routes, device id..." />
+        </div>
+      </div>
+      <div class="header-right">
+        <!-- Device Selector Dropdown -->
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <label for="deviceSelector" style="color: #fff; font-weight: bold; font-size: 14px;">
+            <i class="fas fa-crosshairs"></i> Focus Device:
+          </label>
+          <select id="deviceSelector" style="
+            padding: 8px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            font-weight: 500;
+            cursor: pointer;
+            min-width: 180px;
+          ">
+            <option value="">-- Select a Device --</option>
+          </select>
+        </div>
+      </div>
+    </header> {% endcomment %}
+
+  <!-- Dashboard Content -->
+    <div class="dashboard-content" style="padding: 20px;">
+
+      <div class="map-container">
+        <!-- mobile hamburger button (visible on small screens) -->
+        <button id="hamburger-btn" class="hamburger-btn" aria-label="Open menu"><i class="fas fa-bars"></i></button>
+  
+        <div class="map-header">
+          <h3>Live Vehicle Locations</h3>
+          <!-- Controls moved to the right translucent panel to reduce map chrome -->
+        </div>
+  <!-- Handle shown when the right-glass is minimized: clicking restores the panel -->
+  <button id="open-right-glass-btn" aria-hidden="true" title="Open controls"><i class="fas fa-chevron-left"></i></button>
+        <div id="map"></div>
+
+        <!-- Sidebar -->
+        <div class="sidebar">
+
+          <!-- Logo / Brand -->
+          <div class="logo">
+            <div class="logo-icon"><i class="fas fa-satellite-dish"></i></div>
+            <div class="brand">
+              <h2>CarTracking</h2>
+              <p class="subtitle">Real-time vehicle tracking</p>
+            </div>
+          </div>
+
+          <!-- Navigation -->
+          <nav class="sidebar-nav">
+            <a href="#" class="nav-item active">
+              <i class="fas fa-map-marker-alt"></i>
+              <span class="label">Dashboard</span>
+              <span class="badge" id="dashboardBadge">7</span>
+            </a>
+            <a href="#" class="nav-item" id="SideBar-vehicleButton" data-popup-target=".vehicleButton">
+              <i class="fas fa-car"></i>
+              <span class="label">Vehicles</span>
+            </a>
+            <a href="#" class="nav-item" data-popup-target="#speedLimitPopup">
+              <i class="fas fa-tachometer-alt"></i>
+              <span class="label">Speed Limit</span>
+            </a>
+            <a href="#" class="nav-item" data-popup-target="#analyticsPopup">
+              <i class="fas fa-chart-line"></i>
+              <span class="label">Analytics</span>
+            </a>
+
+            <div class="divider" aria-hidden="true"></div>
+
+            <!-- Quick follow shortcuts -->
+            <a href="#" class="nav-item" data-popup-target="#alertsPopup">
+              <i class="fas fa-bell"></i>
+              <span class="label">Alerts</span>
+              <span class="badge warning" id="alertsBadge">3</span>
+            </a>
+            <a href="#" class="nav-item" data-popup-target="#historyPopup">
+              <i class="fas fa-history"></i>
+              <span class="label">History</span>
+            </a>
+          </nav>
+
+          <!-- Footer / Profile -->
+          <div class="sidebar-footer">
+            <div class="user-profile">
+              <div class="user-avatar">T</div>
+              <div class="user-info">
+                <h4>Admin</h4>
+                <p>Administrator</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- left side bar button show popups -->
+        <div class="vehicleButton" aria-label="Right controls and info" role="region" style="top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+          <div class="row" style="display: flex; gap: 20px;">
+            <div class="column" style="flex: 1; padding: 20px">
+              <h4>🛰️ GPS Location Updates</h4>
+              <div class="panel-body" id="gpsUpdates" style="max-height: 400px; overflow-y: auto;">
+                <div style="text-align: center; padding: 20px; color: #ccc;">
+                  <p>Waiting for GPS data...</p>
+                </div>
+              </div>
+            </div>
+            <div class="column" style="flex: 1; padding: 20px;">
+              <h4>📍 Live Device Information</h4>
+              <div class="panel-body" id="liveDeviceInfo">
+                <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-bottom: 10px;">
+                  <p style="color: #ccc; text-align: center;">No devices connected yet...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button class="closeBtn" id="vehicleButton-closeButton" style="position: absolute;
+            top: 18px;
+            right: 20px;
+            background: transparent;
+            color: #fff;
+            font-size: 22px;
+            border: none;
+            cursor: pointer;"><strong>x</strong>
+          </button>
+          
+        </div>
+        <!-- end of the first button  -->
+
+        <!-- Speed Limit popup -->
+        <div id="speedLimitPopup" class="vehicleButton" aria-label="Speed limit settings" role="region" style="width: 850px; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="margin:0">Speed Limit Settings</h4>
+            <button class="closeBtn" data-close style="background:transparent; border:none; color:#fff; font-size:20px;">&times;</button>
+          </div>
+          <div class="panel-body" style="padding: 15px; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+            <!-- Current Speed Limit Display -->
+            <div style="background: rgba(255,255,255,0.2); padding: 15px; border-radius: 8px;">
+              <h5 style="margin: 0 0 10px 0; color: #3a86ff;">Current Speed Limit</h5>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 24px; font-weight: bold; color: #06d6a0;" id="currentSpeedLimit">60</span>
+                <span style="font-size: 18px; color: rgba(255,255,255,0.8);">km/h</span>
+              </div>
+            </div>
+
+            <!-- Speed Limit Input -->
+            <div>
+              <label style="display: block; margin-bottom: 8px; font-weight: bold;">Set New Speed Limit:</label>
+              <div style="display: flex; gap: 10px; align-items: center;">
+                <input type="number" id="speedLimitInput" min="10" max="200" value="60"
+                       style="flex: 1; padding: 8px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; background: rgba(255,255,255,0.2); color: white;">
+                <span style="color: rgba(255,255,255,0.8);">km/h</span>
+                <button id="setSpeedLimitBtn" style="padding: 8px 15px; background: #3a86ff; color: white; border: none; border-radius: 4px; cursor: pointer;">Set</button>
+              </div>
+            </div>
+
+            <!-- Speed Status -->
+            <div style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 6px;">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span>Current Speed:</span>
+                <span style="font-weight: bold; font-size: 16px;" id="currentVehicleSpeed">0.0 km/h</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+                <span>Status:</span>
+                <span style="font-weight: bold; padding: 4px 8px; border-radius: 4px;" id="speedStatus">Normal</span>
+              </div>
+            </div>
+
+            <!-- Speed Alert Settings -->
+            <div style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 6px;">
+              <h5 style="margin: 0 0 10px 0; font-size: 14px;">Alert Settings</h5>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <input type="checkbox" id="speedAlertEnabled" checked style="width: 16px; height: 16px;">
+                <label for="speedAlertEnabled" style="margin: 0; cursor: pointer;">Enable speed limit alerts</label>
+              </div>
+              <div style="margin-top: 8px;">
+                <label style="display: block; margin-bottom: 5px; font-size: 12px;">Alert when exceeding by:</label>
+                <select id="alertThreshold" style="width: 100%; padding: 5px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; background: rgba(255,255,255,0.2); color: white;">
+                  <option value="5">5 km/h</option>
+                  <option value="10" selected>10 km/h</option>
+                  <option value="15">15 km/h</option>
+                  <option value="20">20 km/h</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="analyticsPopup" class="vehicleButton" aria-label="Analytics quick info" role="region" style="width: 850px; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="margin:0">Analytics - Car Movement</h4>
+            <button class="closeBtn" data-close style="background:transparent; border:none; color:#fff; font-size:20px;">&times;</button>
+          </div>
+          <div class="panel-body" style="padding: 15px; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+            <!-- Left: Key Metrics Row -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+              <div style="background: rgba(255,255,255,0.2); padding: 12px; border-radius: 8px; text-align: center;">
+                <p style="margin: 0 0 5px 0; font-size: 12px; ">Max Speed</p>
+                <p style="margin: 0; font-size: 18px; font-weight: bold; color: #06d6a0;" id="maxSpeed">0 km/h</p>
+              </div>
+              <div style="background: rgba(255,255,255,0.2); padding: 12px; border-radius: 8px; text-align: center;">
+                <p style="margin: 0 0 5px 0; font-size: 12px; ">Avg Speed</p>
+                <p style="margin: 0; font-size: 18px; font-weight: bold; color: #3a86ff;" id="avgSpeed">0 km/h</p>
+              </div>
+              <div style="background: rgba(255,255,255,0.2); padding: 12px; border-radius: 8px; text-align: center;">
+                <p style="margin: 0 0 5px 0; font-size: 12px; ">Total Points</p>
+                <p style="margin: 0; font-size: 18px; font-weight: bold; color: #ffd166;" id="totalPoints">0</p>
+              </div>
+              <div style="background: rgba(255,255,255,0.2); padding: 12px; border-radius: 8px; text-align: center;">
+                <p style="margin: 0 0 5px 0; font-size: 12px; ">Status</p>
+                <p style="margin: 0; font-size: 18px; font-weight: bold; color: #ef476f;" id="deviceStatus">Idle</p>
+              </div>
+            </div>
+
+            <!-- Right: Speed Chart and Additional Info -->
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+              <!-- Speed Chart -->
+              <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px;">
+                <h5 style="margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Speed Over Time</h5>
+                <canvas id="speedChart" height="80"></canvas>
+              </div>
+              <!-- Additional Info -->
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 6px;">
+                  <p style="margin: 0; font-size: 11px; ">Current Speed</p>
+                  <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold;" id="currentSpeed">0 km/h</p>
+                </div>
+                <div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 6px;">
+                  <p style="margin: 0; font-size: 11px; ">Last Update</p>
+                  <p style="margin: 5px 0 0 0; font-size: 14px;" id="lastUpdate">--:--:--</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- History popup -->
+        <div id="historyPopup" class="vehicleButton" aria-label="Vehicle history" role="region" style="width: 1400px; max-height: 500px; overflow-y: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed; margin: 0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h4 style="margin:0">Vehicle History</h4>
+            <button class="closeBtn" data-close style="background:transparent; border:none; color:#fff; font-size:20px;">&times;</button>
+          </div>
+          
+          <!-- Three Column Main Layout -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+            <!-- Column 1: Filters & Statistics -->
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+              <!-- Filter Controls -->
+              <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px;">
+                <div style="display: grid; grid-template-columns: 1fr; gap: 12px; align-items: end;">
+                  <div>
+                    <label style="display: block; margin-bottom: 5px; font-size: 12px; font-weight: bold;">From Date:</label>
+                    <input type="date" id="historyFromDate" style="width: 100%; padding: 8px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; background: rgba(255,255,255,0.2); color: white;">
+                  </div>
+                  <div>
+                    <label style="display: block; margin-bottom: 5px; font-size: 12px; font-weight: bold;">To Date:</label>
+                    <input type="date" id="historyToDate" style="width: 100%; padding: 8px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; background: rgba(255,255,255,0.2); color: white;">
+                  </div>
+                  <div>
+                    <label style="display: block; margin-bottom: 5px; font-size: 12px; font-weight: bold;">View Type:</label>
+                    <select id="historyViewType" style="width: 100%; padding: 8px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; background: rgba(255,255,255,0.2); color: white;">
+                      <option value="summary">Summary</option>
+                      <option value="detailed">Detailed</option>
+                      <option value="statistics">Statistics</option>
+                    </select>
+                  </div>
+                  <button id="historyRefreshBtn" style="padding: 8px 16px; background: #3a86ff; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">Refresh</button>
+                </div>
+              </div>
+
+              <!-- Statistics Row -->
+              <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
+                <div style="background: rgba(58, 134, 255, 0.2); padding: 12px; border-radius: 8px; border-left: 4px solid #3a86ff;">
+                  <p style="margin: 0; font-size: 11px; ">Total Distance</p>
+                  <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold;" id="historyTotalDistance">0 km</p>
+                </div>
+                <div style="background: rgba(6, 214, 160, 0.2); padding: 12px; border-radius: 8px; border-left: 4px solid #06d6a0;">
+                  <p style="margin: 0; font-size: 11px; ">Avg Speed</p>
+                  <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold;" id="historyAvgSpeed">0 km/h</p>
+                </div>
+                <div style="background: rgba(255, 209, 102, 0.2); padding: 12px; border-radius: 8px; border-left: 4px solid #ffd166;">
+                  <p style="margin: 0; font-size: 11px; ">Max Speed</p>
+                  <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold;" id="historyMaxSpeed">0 km/h</p>
+                </div>
+                <div style="background: rgba(239, 71, 111, 0.2); padding: 12px; border-radius: 8px; border-left: 4px solid #ef476f;">
+                  <p style="margin: 0; font-size: 11px; ">Total Time</p>
+                  <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold;" id="historyTotalTime">0h</p>
+                </div>
+                <div style="background: rgba(255, 179, 3, 0.2); padding: 12px; border-radius: 8px; border-left: 4px solid #ffb303;">
+                  <p style="margin: 0; font-size: 11px; ">Trips</p>
+                  <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold;" id="historyTotalTrips">0</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Column 2: Speed Chart & Trips -->
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+              <!-- Chart -->
+              <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px;">
+                <h5 style="margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Speed Trend</h5>
+                <canvas id="historySpeedChart" height="120"></canvas>
+              </div>
+
+              <!-- Summary List -->
+              <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; overflow-y: auto; flex: 1;">
+                <h5 style="margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Recent Trips</h5>
+                <div id="historyTripsList" style="display: flex; flex-direction: column; gap: 8px;">
+                  <p style="margin: 0; font-size: 12px; opacity: 0.7;">Loading...</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Column 3: Locations Table -->
+            <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; display: flex; flex-direction: column;">
+              <h5 style="margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Location History</h5>
+              <div style="overflow-x: auto; overflow-y: auto; flex: 1;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+                  <thead>
+                    <tr style="border-bottom: 2px solid rgba(255,255,255,0.2); position: sticky; top: 0; background: rgba(0,0,0,0.2);">
+                      <th style="padding: 8px; text-align: left; color: #3a86ff; font-weight: bold;">Timestamp</th>
+                      <th style="padding: 8px; text-align: left; color: #3a86ff; font-weight: bold;">Location</th>
+                      <th style="padding: 8px; text-align: left; color: #3a86ff; font-weight: bold;">Speed</th>
+                      <th style="padding: 8px; text-align: left; color: #3a86ff; font-weight: bold;">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="historyLocationsTable">
+                    <tr><td colspan="4" style="padding: 12px; text-align: center; opacity: 0.7;">Loading locations...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerts popup -->
+        <div id="alertsPopup" class="vehicleButton" aria-label="Alerts" role="region" style="width: 1000px; max-height: 600px; overflow-y: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed; margin: 0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h4 style="margin:0">Alerts</h4>
+            <button class="closeBtn" data-close style="background:transparent; border:none; color:#fff; font-size:20px;">&times;</button>
+          </div>
+          <div class="panel-body" style="padding: 15px;">
+            <div id="alertsList" style="display: flex; flex-direction: column; gap: 10px;">
+              <p style="text-align: center; opacity: 0.7;">Loading alerts...</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="settingsPopup" class="vehicleButton" aria-label="Settings quick actions" role="region" style="top: 50%; left: 50%; transform: translate(-50%, -50%); position: fixed;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h4 style="margin:0">Settings</h4>
+            <button class="closeBtn" data-close style="background:transparent; border:none; color:#fff; font-size:20px;">&times;</button>
+          </div>
+          <div class="panel-body">
+            <p><a href="#" style="color:#fff">Device settings</a></p>
+            <p><a href="#" style="color:#fff">Map preferences</a></p>
+            <p><a href="#" style="color:#fff">Account</a></p>
+          </div>
+        </div>
+
+        <!-- Right translucent container: holds controls and the existing floating info panels -->
+        <div class="right-glass" aria-label="Right controls and info" role="region">
+          <div class="glass-controls">
+            <!-- moved from map header: keep IDs so JS continues to work -->
+            <button id="collapse-right-glass-btn" class="collapse-toggle" title="Minimize controls"><i class="fas fa-chevron-right"></i></button>
+            {% comment %} <button><i class="fas fa-plus"></i> Zoom In</button>
+            <button><i class="fas fa-minus"></i> Zoom Out</button> {% endcomment %}
+            <button id="expand-map-btn"><i class="fas fa-expand"></i> Expand</button>
+            <button id="follow-device-btn"><i class="fas fa-location-arrow"></i> Follow Device</button>
+            <button id="center-server-btn" title="Center map on server-provided device coordinates"><i class="fas fa-dot-circle"></i> Center (server)</button>
+          </div>
+
+          <!-- keep the info panels as they were visually but nest them here so they sit on the translucent background
+               We only override positioning so their look (colors, paddings) remains unchanged. -->
+          <aside class="info-panel narrow-panel" aria-label="Quick updates">
+            <h4>Quick Updates</h4>
+            <div class="panel-body">
+              {% for device in devices %}
+                <p>{{ device.name|default:device.identifier }} — Last seen: {{ device.last_seen|date:"H:i" }}</p>
+              {% endfor %}
+            </div>
+          </aside>
+
+          <aside class="info-panel right-list" aria-label="Current info">
+            <h4>Current Info</h4>
+            <div class="panel-body">
+              {% for device in devices %}
+                <p><strong>{{ device.name|default:device.identifier }}</strong></p>
+                <p>Coordinates: {{ device.lat|floatformat:5 }}, {{ device.lng|floatformat:5 }}</p>
+                <p>Current Speed<br/><strong id="device-speed" style="font-size: 16px; color: #3a86ff;">{{ device.speed|default:"0.0" }} km/h</strong></p>
+                <p>Last Update<br/><strong id="device-last-update" style="font-size: 14px;">{{ device.last_seen|date:"H:i:s"|default:"--:--:--" }}</strong></p>
+              {% endfor %}
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      &copy; 2025 CarTracking. All rights reserved. | Real-time vehicle tracking system
+    </footer>
+  </div>
+
+  <!-- Google Maps JS -->
+  <!-- Leaflet JS + inline map init (uses OpenStreetMap tiles, no API key required) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- MarkerCluster JS (improves rendering performance for many markers) -->
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script>
+    // Sidebar hamburger toggle with backdrop
+    (function() {
+      try {
+        const btn = document.getElementById('hamburger-btn');
+        const sidebar = document.querySelector('.sidebar');
+        const backdrop = document.querySelector('.sidebar-backdrop');
+        if (!btn || !sidebar || !backdrop) return;
+
+        // Simple toggle - click to open/close
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          sidebar.classList.toggle('open');
+          backdrop.classList.toggle('show');
+        });
+
+        // Close sidebar when clicking backdrop
+        backdrop.addEventListener('click', (e) => {
+          e.stopPropagation();
+          sidebar.classList.remove('open');
+          backdrop.classList.remove('show');
+        });
+
+        // Close when clicking outside the sidebar
+        document.addEventListener('click', (e) => {
+          if (!sidebar.classList.contains('open')) return;
+          if (sidebar.contains(e.target) || e.target === btn) return;
+          sidebar.classList.remove('open');
+          backdrop.classList.remove('show');
+        });
+
+        // Close on ESC key
+        document.addEventListener('keydown', (e) => { 
+          if (e.key === 'Escape' && sidebar.classList.contains('open')) {
+            sidebar.classList.remove('open');
+            backdrop.classList.remove('show');
+          }
+        });
+      } catch (err) { console.warn('sidebar toggler init error', err); }
+    })();
+
+  </script>
+  <script>
+    // Right-glass minimize/open handlers
+    (function() {
+      try {
+        const rightGlass = document.querySelector('.right-glass');
+        const collapseBtn = document.getElementById('collapse-right-glass-btn');
+        const openBtn = document.getElementById('open-right-glass-btn');
+        if (!rightGlass) return;
+
+        // Toggle minimize when collapse button pressed
+        if (collapseBtn) {
+          collapseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            rightGlass.classList.toggle('minimized');
+            // Update ARIA if desired
+            const minimized = rightGlass.classList.contains('minimized');
+            collapseBtn.setAttribute('aria-pressed', minimized ? 'true' : 'false');
+          });
+        }
+
+        // Open handle restores the panel
+        if (openBtn) {
+          openBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            rightGlass.classList.remove('minimized');
+          });
+        }
+
+        // Optional: allow ESC to un-minimize
+        document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') rightGlass.classList.remove('minimized'); });
+      } catch (err) { console.warn('right-glass toggle init error', err); }
+    })();
+  </script>
+  <script>
+    // Mobile hamburger behavior: move button groups into mobile panel when opened and restore on close
+    (function() {
+      try {
+        const hamburger = document.getElementById('hamburger-btn');
+        const mobilePanel = document.getElementById('mobile-hamburger-panel');
+        const mobileBody = document.getElementById('mobile-hamburger-body');
+        const backdrop = document.getElementById('mobile-hamburger-backdrop');
+        const mobileClose = document.getElementById('mobile-close-btn');
+        if (!hamburger || !mobilePanel || !mobileBody) return;
+
+        // Elements to move into the mobile panel (selectors)
+        const selectors = ['.right-glass .glass-controls', '.map-controls', '.map-overlay-controls', '.fab-group', '.top-action-group'];
+        const moved = [];
+
+        function moveIntoPanel() {
+          selectors.forEach(sel => {
+            const el = document.querySelector(sel);
+            if (el && !el._moved) {
+              // remember original parent and sibling for restore
+              el._origParent = el.parentNode;
+              el._origNext = el.nextSibling;
+              mobileBody.appendChild(el);
+              el._moved = true;
+              moved.push(el);
+            }
+          });
+        }
+
+        function restoreFromPanel() {
+          // restore in reverse order
+          for (let i = moved.length - 1; i >= 0; i--) {
+            const el = moved[i];
+            if (!el) continue;
+            try {
+              if (el._origNext && el._origNext.parentNode === el._origParent) el._origParent.insertBefore(el, el._origNext); else el._origParent.appendChild(el);
+            } catch (e) { el._origParent.appendChild(el); }
+            el._moved = false;
+          }
+          moved.length = 0;
+        }
+
+        function openPanel() {
+          moveIntoPanel();
+          mobilePanel.classList.add('open');
+          backdrop.classList.add('show');
+          mobilePanel.setAttribute('aria-hidden', 'false');
+          backdrop.setAttribute('aria-hidden', 'false');
+        }
+
+        function closePanel() {
+          mobilePanel.classList.remove('open');
+          backdrop.classList.remove('show');
+          mobilePanel.setAttribute('aria-hidden', 'true');
+          backdrop.setAttribute('aria-hidden', 'true');
+          restoreFromPanel();
+        }
+
+        hamburger.addEventListener('click', (e) => { e.stopPropagation(); openPanel(); });
+        mobileClose && mobileClose.addEventListener('click', (e) => { e.stopPropagation(); closePanel(); });
+        backdrop && backdrop.addEventListener('click', closePanel);
+
+        // close on ESC
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+      } catch (err) { console.warn('mobile hamburger init error', err); }
+    })();
+  </script>
+  <script>
+    (function() {
+  // Initialize Leaflet map (use canvas rendering for faster marker drawing)
+  const map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([-17.8292, 31.0522], 13);
+
+      // const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      //   maxZoom: 19,
+      //   detectRetina: true,
+      //   attribution: '&copy; OpenStreetMap contributors'
+      // });
+
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      detectRetina: true,
+      subdomains: ['a','b','c'],
+      attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+
+      // Helper: create a small car SVG icon as a data URL so markers look like tiny cars
+      function createCarIcon(color = '#3a86ff', size = 20) {
+        const svg = `
+          <svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 24 24'>
+            <rect x='2' y='8' rx='2' ry='2' width='20' height='6' fill='${color}' />
+            <path d='M6 8 L8 5 L16 5 L18 8 Z' fill='${color}' />
+            <circle cx='7' cy='17' r='1.8' fill='#0b1220' />
+            <circle cx='17' cy='17' r='1.8' fill='#0b1220' />
+          </svg>`;
+        const url = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg.trim());
+        return L.icon({ iconUrl: url, iconSize: [size, size], iconAnchor: [size/2, size/2], popupAnchor: [0, -size/2] });
+      }
+
+      const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+      });
+  osmLayer.addTo(map);
+  L.control.layers({ 'OSM': osmLayer, 'Satellite': satelliteLayer }, null, { position: 'topright' }).addTo(map);
+
+  // Track current base layer for toggle button
+  let currentBaseLayer = osmLayer;
+
+  // Create custom Leaflet control for satellite toggle
+  L.Control.ToggleView = L.Control.extend({
+    onAdd: function(map) {
+      const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+      const btn = L.DomUtil.create('button', '', container);
+      btn.innerHTML = '<i class="fas fa-satellite"></i> Satellite';
+      btn.title = 'Switch to Satellite view';
+      btn.style.background = 'white';
+      btn.style.color = '#333';
+      btn.style.border = 'none';
+      btn.style.padding = '10px';
+      btn.style.fontSize = '14px';
+      btn.style.cursor = 'pointer';
+      btn.style.borderRadius = '4px';
+      btn.style.fontWeight = 'bold';
+      btn.style.width = '100%';
+      btn.style.textAlign = 'center';
+      
+      btn.addEventListener('click', function(e) {
+        L.DomEvent.stop(e);
+        try {
+          map.removeLayer(currentBaseLayer);
+          currentBaseLayer = (currentBaseLayer === osmLayer) ? satelliteLayer : osmLayer;
+          map.addLayer(currentBaseLayer);
+          // Update button text
+          btn.innerHTML = (currentBaseLayer === satelliteLayer) ? 
+            '<i class="fas fa-map"></i> Map View' : 
+            '<i class="fas fa-satellite"></i> Satellite';
+        } catch (err) {
+          console.error('Toggle view error:', err);
+        }
+      });
+      
+      return container;
+    }
+  });
+  
+  L.control.toggleView = function(opts) {
+    return new L.Control.ToggleView(opts);
+  };
+  
+  // Add the toggle control at bottom-left
+  L.control.toggleView({ position: 'bottomleft' }).addTo(map);
+
+  // Create a marker cluster group for device markers to improve rendering performance
+  // chunkedLoading splits adding into small batches to avoid UI jank for large datasets
+  const deviceClusterGroup = L.markerClusterGroup({ chunkedLoading: true });
+  map.addLayer(deviceClusterGroup);
+      // Shared (client-only) device markers coming from tracker.py -> shared_devices.json
+      // const sharedClusterGroup = L.markerClusterGroup({ chunkedLoading: true });
+      // map.addLayer(sharedClusterGroup);
+      // const sharedDeviceMarkers = new Map(); // device_id -> marker
+
+      // Poll the shared_devices.json written by the agent/tracker script and show markers
+      // async function fetchSharedDevices() {
+      //   try {
+      //     const res = await fetch('/static/shared_devices.json?_=' + Date.now(), { cache: 'no-store' });
+      //     if (!res.ok) {
+      //       // file may not exist yet; silently ignore
+      //       return;
+      //     }
+      //     const data = await res.json();
+      //     // data is expected to be a mapping device_id -> {lat,lng,accuracy,ts}
+      //     Object.keys(data || {}).forEach(id => {
+      //       try {
+      //         const d = data[id];
+      //         const lat = parseFloat(d.lat);
+      //         const lng = parseFloat(d.lng);
+      //         if (!isFinite(lat) || !isFinite(lng)) return;
+      //         const existing = sharedDeviceMarkers.get(id);
+      //         const popup = `<div style="color:#1e293b"><strong>${id}</strong><br/>${lat.toFixed(6)}, ${lng.toFixed(6)}<br/>${d.ts?new Date(d.ts*1000).toLocaleString():''}</div>`;
+      //         if (existing) {
+      //           existing.setLatLng([lat, lng]);
+      //           existing.getPopup() && existing.getPopup().setContent(popup);
+      //         } else {
+      //           const icon = createCarIcon('#ffb703', 18);
+      //           const m = L.marker([lat, lng], { icon });
+      //           m.bindPopup(popup);
+      //           sharedClusterGroup.addLayer(m);
+      //           sharedDeviceMarkers.set(id, m);
+      //         }
+      //       } catch (e) { console.warn('shared device parse error', e); }
+      //     });
+      //     // remove markers not in feed
+      //     Array.from(sharedDeviceMarkers.keys()).forEach(id => {
+      //       if (!data || typeof data[id] === 'undefined') {
+      //         const m = sharedDeviceMarkers.get(id);
+      //         try { sharedClusterGroup.removeLayer(m); } catch (e) { try { map.removeLayer(m); } catch(e) {} }
+      //         sharedDeviceMarkers.delete(id);
+      //       }
+      //     });
+      //   } catch (err) { /* ignore transient errors */ }
+      // }
+      // initial and poll
+      // fetchSharedDevices();
+      // setInterval(fetchSharedDevices, 5000);
+
+      // Example car markers
+      // const cars = [
+      //   { lat: -17.8292, lng: 31.0522, title: "Car 1", status: "moving" },
+      //   { lat: -17.835, lng: 31.045, title: "Car 2", status: "idle" },
+      //   { lat: -17.825, lng: 31.06, title: "Car 3", status: "moving" },
+      //   { lat: -17.84, lng: 31.035, title: "Car 4", status: "offline" },
+      // ];
+
+      // function statusColor(status) {
+      //   switch(status) {
+      //     case 'moving': return '#06d6a0';
+      //     case 'idle': return '#ffd166';
+      //     case 'offline': return '#ef476f';
+      //     default: return '#3a86ff';
+      //   }
+      // }
+
+      // cars.forEach(car => {
+      //   const icon = createCarIcon(statusColor(car.status), 20);
+      //   const marker = L.marker([car.lat, car.lng], { icon }).addTo(map);
+      //   marker.bindPopup(`
+      //     <div style="color:#1e293b">
+      //       <h3 style="margin:0 0 8px 0;">${car.title}</h3>
+      //       <p style="margin:0;">Status: <strong>${car.status}</strong></p>
+      //       <p style="margin:4px 0 0 0;">Last update: 2 min ago</p>
+      //     </div>
+      //   `);
+      // });
+
+      // --- Live devices from server ---
+  const deviceMarkers = new Map();
+  // follow state - declared early so fetchDevices can reference
+  let followDeviceId = null;
+  let followPausedUntil = 0;
+
+      async function fetchDevices() {
+        try {
+          // cache-bust to ensure we always get the latest server state
+          const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) throw new Error('devices api error ' + res.status);
+          const data = await res.json();
+          console.debug('fetchDevices response', data);
+          // load any local manual overrides (persisted by Manual add)
+          let overrides = {};
+          try { overrides = JSON.parse(localStorage.getItem('deviceOverrides') || '{}'); } catch (e) { overrides = {}; }
+          const seenIds = new Set();
+          const OFFLINE_TIMEOUT = 30000; // 30 seconds - device is offline if no update
+          
+          (data.devices || []).forEach(d => {
+            // coerce to numbers and validate
+            const id = d.identifier;
+            // if there's a persisted override for this device, use it as authoritative
+            const override = overrides && overrides[id];
+            const lat = override ? parseFloat(override.lat) : ((typeof d.lat === 'number') ? d.lat : parseFloat(d.lat));
+            const lng = override ? parseFloat(override.lng) : ((typeof d.lng === 'number') ? d.lng : parseFloat(d.lng));
+            if (!isFinite(lat) || !isFinite(lng)) {
+              console.warn('Skipping device with invalid coordinates', id, d.lat, d.lng);
+              return;
+            }
+            
+            // Check if device is offline (no update in last 30 seconds)
+            const isOffline = d.last_seen ? (Date.now() - new Date(d.last_seen).getTime()) > OFFLINE_TIMEOUT : true;
+            const statusColor = isOffline ? '#ef476f' : '#06d6a0'; // red if offline, green if online
+            const statusText = isOffline ? '🔴 OFFLINE' : '🟢 ONLINE';
+            
+            // If the browser is sharing the same device id, prefer the server value as canonical.
+            // Remove any client-only markers so we don't show duplicates; always render the server's device.
+            seenIds.add(id);
+            const existing = deviceMarkers.get(id);
+            const popupHtml = `
+              <div style="color:#1e293b">
+                <strong>${d.name || d.identifier}</strong><br/>
+                <span style="font-size: 12px; ${isOffline ? 'color: #ef476f;' : 'color: #06d6a0;'} font-weight: bold;">${statusText}</span><br/>
+                ${lat.toFixed(5)}, ${lng.toFixed(5)}${override ? ' <em>(override)</em>' : ''}<br/>
+                ${d.last_seen ? new Date(d.last_seen).toLocaleString() : 'Never'}
+              </div>`;
+
+            // debug log to help find plotting issues (lat,lng and types)
+            console.debug('plot device', id, { lat, lng, lat_type: typeof lat, lng_type: typeof lng, isOffline });
+
+            if (existing) {
+              // log previous position for debugging why a marker may appear static
+              try {
+                const prev = existing.getLatLng && existing.getLatLng();
+                console.debug('existing marker coords', id, { prev: prev ? [prev.lat, prev.lng] : null, next: [lat, lng] });
+              } catch (e) {}
+              existing.setLatLng([lat, lng]);
+              existing.getPopup() && existing.getPopup().setContent(popupHtml);
+              try { existing.bringToFront && existing.bringToFront(); } catch (e) {}
+              
+              // Update marker color based on online/offline status
+              const markerIcon = createCarIcon(statusColor, 24);
+              existing.setIcon(markerIcon);
+              
+              // Update pulse circle position and color if it exists
+              if (existing._pulseCircle) {
+                existing._pulseCircle.setLatLng([lat, lng]);
+                existing._pulseCircle.setStyle({ color: statusColor, fillColor: statusColor });
+              }
+              // Update speed tooltip
+              const speedTooltip = `${statusText} | Speed: ${(d.speed || 0).toFixed(1)} km/h`;
+              if (existing._speedTooltip) {
+                existing._speedTooltip.setContent(speedTooltip);
+              } else {
+                const tooltip = L.tooltip({ permanent: true, className: 'speed-tooltip' }).setContent(speedTooltip);
+                existing.bindTooltip(tooltip);
+                existing._speedTooltip = tooltip;
+              }
+            } else {
+              // use small car icon markers for server devices
+              const deviceIcon = createCarIcon(statusColor, 24);
+              const m = L.marker([lat, lng], { icon: deviceIcon });
+              deviceClusterGroup.addLayer(m);
+              m.bindPopup(popupHtml);
+              // Add speed tooltip that always shows
+              const speedTooltip = `${statusText} | Speed: ${(d.speed || 0).toFixed(1)} km/h`;
+              m.bindTooltip(speedTooltip, { permanent: true, className: 'speed-tooltip', offset: [0, 15] });
+              deviceMarkers.set(id, m);
+              
+              // Add pulse circle for the ESP car device
+              if (id === 'ESP_GPS_001' || id === 'Car000001') {
+                const pulseCircle = L.circle([lat, lng], {
+                  radius: 50,
+                  color: statusColor,
+                  fillColor: statusColor,
+                  fillOpacity: isOffline ? 0.05 : 0.15,
+                  weight: 3,
+                  dashArray: '5, 5',
+                  className: 'pulse-circle'
+                }).addTo(map);
+                m._pulseCircle = pulseCircle;
+              }
+              
+              // Auto-follow the GPS device
+              if (id === 'ESP_GPS_001' || id === 'Car000001') {
+                followDeviceId = id;
+              }
+            }
+            // If following this device, center and zoom in (unless follow is paused due to manual interaction)
+            if (followDeviceId && followDeviceId === id && Date.now() > followPausedUntil) {
+              try {
+                // Set view to device with high zoom for clear visibility
+                // use the coerced numeric values (lat, lng) to avoid swapped or string issues
+                map.setView([lat, lng], 20);
+                const marker = deviceMarkers.get(id);
+                marker && marker.openPopup();
+              } catch (e) {
+                console.error('follow setView error', e);
+              }
+            }
+          });
+          // Update speed display in the right panel
+          (data.devices || []).forEach(d => {
+            if (d.identifier === 'ESP_GPS_001' || d.identifier === 'Car000001') {
+              const isOffline = d.last_seen ? (Date.now() - new Date(d.last_seen).getTime()) > OFFLINE_TIMEOUT : true;
+              
+              const statusEl = document.getElementById('device-status');
+              if (statusEl) {
+                statusEl.textContent = isOffline ? '🔴 OFFLINE' : '🟢 ONLINE';
+                statusEl.style.color = isOffline ? '#ef476f' : '#06d6a0';
+              }
+              
+              const speedEl = document.getElementById('device-speed');
+              if (speedEl) {
+                speedEl.textContent = (d.speed || 0).toFixed(1) + ' km/h';
+              }
+              const updateEl = document.getElementById('device-last-update');
+              if (updateEl && d.last_seen) {
+                const lastSeenTime = new Date(d.last_seen).toLocaleTimeString();
+                updateEl.textContent = lastSeenTime;
+              }
+            }
+          });
+          // Remove markers for devices that the server no longer reports
+          try {
+            deviceMarkers.forEach((marker, key) => {
+                if (!seenIds.has(key)) {
+                try { deviceClusterGroup.removeLayer(marker); } catch (e) { try { map.removeLayer(marker); } catch(e) {} }
+                deviceMarkers.delete(key);
+                console.debug('removed stale device marker', key);
+              }
+            });
+          } catch (e) { console.warn('cleanup deviceMarkers error', e); }
+
+          // Update badges with real data
+          const deviceCount = (data.devices || []).length;
+          const dashboardBadge = document.getElementById('dashboardBadge');
+          if (dashboardBadge) dashboardBadge.textContent = deviceCount;
+
+          // For alerts, set to 0 since no alerts system yet
+          const alertsBadge = document.getElementById('alertsBadge');
+          if (alertsBadge) alertsBadge.textContent = '0';
+
+          // Update device dropdown selector
+          const OFFLINE_TIMEOUT_DROPDOWN = 30000;
+          const deviceSelector = document.getElementById('deviceSelector');
+          const currentSelection = deviceSelector.value;
+          deviceSelector.innerHTML = '<option value="">-- Select a Device --</option>';
+          (data.devices || []).forEach(d => {
+            const isOffline = d.last_seen ? (Date.now() - new Date(d.last_seen).getTime()) > OFFLINE_TIMEOUT_DROPDOWN : true;
+            const statusLabel = isOffline ? '🔴 OFFLINE' : '🟢 ONLINE';
+            const option = document.createElement('option');
+            option.value = d.identifier;
+            option.textContent = `${statusLabel} ${d.name || d.identifier} (${d.speed ? d.speed.toFixed(1) : '0'} km/h)`;
+            deviceSelector.appendChild(option);
+          });
+          // Restore previous selection if still available
+          if (currentSelection && document.querySelector(`#deviceSelector option[value="${currentSelection}"]`)) {
+            deviceSelector.value = currentSelection;
+          }
+        } catch (err) {
+          console.error('fetchDevices error', err);
+        }
+      }
+
+      // initial load and poll
+      fetchDevices();
+      setInterval(fetchDevices, 2000);
+
+      // Handle device selector dropdown
+      const deviceSelector = document.getElementById('deviceSelector');
+      deviceSelector.addEventListener('change', function(e) {
+        const selectedDeviceId = e.target.value;
+        if (selectedDeviceId) {
+          followDeviceId = selectedDeviceId;
+          followPausedUntil = 0; // Resume following
+          
+          // Get the marker and focus on it
+          const marker = deviceMarkers.get(selectedDeviceId);
+          if (marker) {
+            const latlng = marker.getLatLng();
+            map.setView([latlng.lat, latlng.lng], 20);
+            marker.openPopup();
+            updateFollowButton();
+            console.log('Focused on device:', selectedDeviceId);
+          }
+        }
+      });
+
+  // Follow device logic (toggle + pause on manual interaction)
+  const followBtn = document.getElementById('follow-device-btn');
+  const centerServerBtn = document.getElementById('center-server-btn');
+      function updateFollowButton() {
+        if (!followBtn) return;
+        if (followDeviceId) {
+          followBtn.textContent = 'Following: ' + followDeviceId + (Date.now() < followPausedUntil ? ' (paused)' : '');
+          followBtn.classList.add('active');
+        } else {
+          followBtn.textContent = 'Follow Device';
+          followBtn.classList.remove('active');
+        }
+      }
+
+      followBtn && followBtn.addEventListener('click', () => {
+        if (followDeviceId) {
+          // clicking while following stops it
+          followDeviceId = null;
+          followPausedUntil = 0;
+          updateFollowButton();
+          return;
+        }
+        const id = prompt('Enter device identifier to follow (e.g. laptop-1):', 'laptop-1');
+        if (!id) return;
+        followDeviceId = id.trim();
+        followPausedUntil = 0;
+        updateFollowButton();
+        // attempt immediate center if marker exists
+        const m = deviceMarkers.get(followDeviceId);
+        if (m) { map.panTo(m.getLatLng()); m.openPopup(); }
+      });
+
+      // Center map using the server's latest coordinates for a device (force using server values)
+      centerServerBtn && centerServerBtn.addEventListener('click', async () => {
+        const id = prompt('Enter device identifier to center on (e.g. DEVICE123):', 'DEVICE123');
+        if (!id) return;
+        try {
+          const res = await fetch('/api/devices/');
+          if (!res.ok) throw new Error('devices api error ' + res.status);
+          const data = await res.json();
+          const device = (data.devices || []).find(d => (d.identifier || d.name || '').toString() === id.toString());
+          if (!device) {
+            alert('Device not found on server: ' + id);
+            return;
+          }
+          const lat = (typeof device.lat === 'number') ? device.lat : parseFloat(device.lat);
+          const lng = (typeof device.lng === 'number') ? device.lng : parseFloat(device.lng);
+          if (!isFinite(lat) || !isFinite(lng)) {
+            alert('Device on server has invalid coordinates: ' + device.lat + ', ' + device.lng);
+            console.warn('Invalid server coords for', id, device.lat, device.lng);
+            return;
+          }
+          console.log('Centering to server coords for', id, { lat, lng });
+          map.setView([lat, lng], 15);
+          // if we already have a marker from the deviceMarkers map, open its popup
+          const m = deviceMarkers.get(id);
+          if (m) {
+            m.setLatLng([lat, lng]);
+            m.openPopup();
+          } else {
+            // add a temporary small car icon marker to show exact server location
+            const tmpIcon = createCarIcon('#ff6b6b', 20);
+            const tmp = L.marker([lat, lng], { icon: tmpIcon }).addTo(map);
+            tmp.bindPopup(`<div style="color:#1e293b"><strong>${device.name||device.identifier}</strong><br/>${lat.toFixed(6)}, ${lng.toFixed(6)}</div>`).openPopup();
+            // remove temporary marker after 8 seconds
+            setTimeout(() => { try { map.removeLayer(tmp); } catch (e) {} }, 8000);
+          }
+        } catch (err) {
+          console.error('centerServerBtn error', err);
+          alert('Could not fetch device coordinates from server: ' + err.message);
+        }
+      });
+
+      // Pause auto-follow for short period when user interacts with map
+      function pauseFollowFor(seconds) { followPausedUntil = Date.now() + (seconds * 1000); updateFollowButton(); }
+      map.on('movestart zoomstart', () => { if (followDeviceId) pauseFollowFor(15); });
+      // init button text
+      updateFollowButton();
+
+      // Wire up the header map controls to Leaflet
+      const zoomInBtn = document.querySelector('.map-controls button:nth-child(1)');
+      const zoomOutBtn = document.querySelector('.map-controls button:nth-child(2)');
+
+      if (zoomInBtn) zoomInBtn.addEventListener('click', () => map.zoomIn());
+      if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => map.zoomOut());
+
+      // --- Expanded modal map logic ---
+      // Create modal HTML and attach to body
+      const modalBackdrop = document.createElement('div');
+      modalBackdrop.className = 'modal-backdrop';
+      modalBackdrop.innerHTML = `
+        <div class="modal-panel" role="dialog" aria-modal="true">
+          <div class="modal-header">
+            <div class="modal-title">Live Vehicle Locations — Expanded</div>
+            <div>
+              <button class="modal-close" aria-label="Close expanded map">Close</button>
+            </div>
+          </div>
+          <div id="map-full"></div>
+        </div>
+      `;
+      document.body.appendChild(modalBackdrop);
+
+  const expandBtn = document.getElementById('expand-map-btn');
+  const closeBtn = modalBackdrop.querySelector('.modal-close');
+  let fullMap = null;
+  let fullMapDevicesInterval = null;
+
+      function openModal() {
+        modalBackdrop.classList.add('show');
+        // Create a full map instance only when opening
+        const center = map.getCenter();
+        const zoom = map.getZoom();
+        // Delay slightly to ensure CSS transition/layout is applied before creating map
+        requestAnimationFrame(() => {
+          // create the map in #map-full
+          fullMap = L.map('map-full').setView([center.lat, center.lng], zoom);
+          const fullOsmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            detectRetina: true,
+            attribution: '&copy; OpenStreetMap contributors'
+          });
+          const fullSatelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19,
+            attribution: 'Tiles &copy; Esri'
+          });
+          fullOsmLayer.addTo(fullMap);
+          L.control.layers({ 'OSM': fullOsmLayer, 'Satellite': fullSatelliteLayer }, null, { position: 'topright' }).addTo(fullMap);
+
+          // reuse static markers (cars) as small car icons
+          cars.forEach(car => {
+            const icon = createCarIcon(statusColor(car.status), 18);
+            L.marker([car.lat, car.lng], { icon }).addTo(fullMap).bindPopup(`
+              <div style="color:#1e293b">
+                <h3 style="margin:0 0 8px 0;">${car.title}</h3>
+                <p style="margin:0;">Status: <strong>${car.status}</strong></p>
+                <p style="margin:4px 0 0 0;">Last update: 2 min ago</p>
+              </div>
+            `);
+          });
+
+          // Add live device markers to the expanded map
+          const fullMapDeviceMarkers = new Map();
+          fullMapDevicesInterval = null;
+
+          async function loadFullMapDevices() {
+            try {
+              const res = await fetch('/api/devices/');
+              if (!res.ok) throw new Error('devices api error ' + res.status);
+              const data = await res.json();
+              (data.devices || []).forEach(d => {
+                const lat = (typeof d.lat === 'number') ? d.lat : parseFloat(d.lat);
+                const lng = (typeof d.lng === 'number') ? d.lng : parseFloat(d.lng);
+                if (!isFinite(lat) || !isFinite(lng)) return;
+                const id = d.identifier;
+                const popupHtml = `
+                  <div style="color:#1e293b">
+                    <strong>${d.name || d.identifier}</strong><br/>
+                    ${lat.toFixed(5)}, ${lng.toFixed(5)}<br/>
+                    ${d.last_seen ? new Date(d.last_seen).toLocaleString() : ''}
+                  </div>`;
+
+                console.debug('plot fullmap device', id, { lat, lng });
+
+                const existing = fullMapDeviceMarkers.get(id);
+                if (existing) {
+                  existing.setLatLng([lat, lng]);
+                  existing.getPopup() && existing.getPopup().setContent(popupHtml);
+                } else {
+                  const deviceIcon = createCarIcon('#3a86ff', 16);
+                  const m = L.marker([lat, lng], { icon: deviceIcon }).addTo(fullMap);
+                  m.bindPopup(popupHtml);
+                  fullMapDeviceMarkers.set(id, m);
+                }
+
+                // If following, center and open popup without forcing zoom (respect pause)
+                if (followDeviceId && followDeviceId === id && Date.now() > followPausedUntil) {
+                  try { fullMap.panTo([lat, lng]); fullMapDeviceMarkers.get(id).openPopup(); } catch (e) {}
+                }
+              });
+            } catch (err) {
+              console.error('loadFullMapDevices error', err);
+            }
+          }
+
+          // load once and then poll while modal open
+          loadFullMapDevices();
+          fullMapDevicesInterval = setInterval(loadFullMapDevices, 5000);
+
+          // Pause follow for modal when user interacts with fullMap
+          fullMap.on('movestart zoomstart', () => { if (followDeviceId) pauseFollowFor(15); });
+
+          // Add a small scale control and zoom control for better UX
+          L.control.scale({ position: 'bottomleft' }).addTo(fullMap);
+          fullMap.invalidateSize();
+        });
+      }
+
+      function closeModal() {
+        modalBackdrop.classList.remove('show');
+        if (fullMap) {
+          try { fullMap.remove(); } catch(e) { /* ignore */ }
+          document.getElementById('map-full').innerHTML = '';
+          fullMap = null;
+        }
+        // clear any modal-specific intervals or markers
+        try {
+          if (typeof fullMapDevicesInterval !== 'undefined' && fullMapDevicesInterval) {
+            clearInterval(fullMapDevicesInterval);
+            fullMapDevicesInterval = null;
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      expandBtn && expandBtn.addEventListener('click', openModal);
+      closeBtn && closeBtn.addEventListener('click', closeModal);
+
+      // close when clicking backdrop (outside panel)
+      modalBackdrop.addEventListener('click', (e) => {
+        if (e.target === modalBackdrop) closeModal();
+      });
+      // close on ESC
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+    })();
+  </script>
+  <script>
+    // Analytics panel: Load location history and display speed graph
+    (function() {
+      let speedChart = null;
+      let speedHistory = [];
+      let timeHistory = [];
+      
+      async function loadAnalytics() {
+        try {
+          // Fetch device data
+          const res = await fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) throw new Error('Failed to fetch devices');
+          const data = await res.json();
+          const device = (data.devices || []).find(d => d.identifier === 'Car000001');
+          
+          if (!device) return;
+          
+          // Build speed history (simulate from periodic data)
+          speedHistory.push(device.speed || 0);
+          if (speedHistory.length > 10) speedHistory.shift();
+          
+          const now = new Date();
+          timeHistory.push(now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}));
+          if (timeHistory.length > 10) timeHistory.shift();
+          
+          // Calculate metrics
+          const maxSpeed = Math.max(...speedHistory, 0);
+          const avgSpeed = speedHistory.length > 0 ? (speedHistory.reduce((a, b) => a + b, 0) / speedHistory.length) : 0;
+          const currentSpeed = device.speed || 0;
+          const isMoving = currentSpeed > 2;
+          
+          // Update UI
+          document.getElementById('maxSpeed').textContent = maxSpeed.toFixed(1) + ' km/h';
+          document.getElementById('avgSpeed').textContent = avgSpeed.toFixed(1) + ' km/h';
+          document.getElementById('currentSpeed').textContent = currentSpeed.toFixed(1) + ' km/h';
+          document.getElementById('totalPoints').textContent = speedHistory.length;
+          
+          const statusEl = document.getElementById('deviceStatus');
+          statusEl.textContent = isMoving ? 'Moving' : 'Idle';
+          statusEl.style.color = isMoving ? '#06d6a0' : '#ef476f';
+          
+          if (device.last_seen) {
+            document.getElementById('lastUpdate').textContent = new Date(device.last_seen).toLocaleTimeString();
+          }
+          
+          // Update chart if it exists
+          if (speedChart) {
+            speedChart.data.labels = timeHistory;
+            speedChart.data.datasets[0].data = speedHistory;
+            speedChart.options.scales.y.max = Math.max(...speedHistory, 50);
+            speedChart.update();
+          }
+        } catch (err) {
+          console.error('Analytics load error', err);
+        }
+      }
+      
+      // Create chart when analytics popup is shown
+      function initChart() {
+        const ctx = document.getElementById('speedChart');
+        if (!ctx || speedChart) return;
+        
+        speedChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: timeHistory.length ? timeHistory : ['No Data'],
+            datasets: [
+              {
+                label: 'Speed (km/h)',
+                data: speedHistory.length ? speedHistory : [0],
+                borderColor: '#3a86ff',
+                backgroundColor: 'rgba(58, 134, 255, 0.1)',
+                tension: 0.4,
+                fill: true,
+                pointRadius: 5,
+                pointBackgroundColor: '#3a86ff',
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+                borderWidth: 2,
+                pointHoverRadius: 7
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(0,0,0,0.9)',
+                padding: 12,
+                cornerRadius: 6,
+                callbacks: {
+                  label: function(context) {
+                    return context.parsed.y.toFixed(1) + ' km/h';
+                  }
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                max: 100,
+                grid: { color: 'rgba(255,255,255,0.1)' },
+                ticks: { color: 'rgba(255,255,255,0.8)' },
+                title: { display: true, text: 'Speed (km/h)', color: 'rgba(255,255,255,0.8)' }
+              },
+              x: {
+                grid: { color: 'rgba(255,255,255,0.05)' },
+                ticks: { color: 'rgba(255,255,255,0.8)' }
+              }
+            }
+          }
+        });
+      }
+      
+      // Trigger chart creation when analytics button is clicked
+      const analyticsBtn = document.querySelector('[data-popup-target="#analyticsPopup"]');
+      if (analyticsBtn) {
+        analyticsBtn.addEventListener('click', () => {
+          setTimeout(() => {
+            initChart();
+            loadAnalytics();
+          }, 100);
+        });
+      }
+      
+      // Refresh analytics every 5 seconds
+      setInterval(loadAnalytics, 5000);
+    })();
+  </script>
+  <script>
+    // Speed Limit functionality
+    (function() {
+      let speedLimit = 60; // Default speed limit
+      let speedAlertEnabled = true;
+      let alertThreshold = 10;
+      let alertShown = false;
+
+      // Load speed limit settings from localStorage
+      function loadSpeedLimitSettings() {
+        const saved = localStorage.getItem('speedLimitSettings');
+        if (saved) {
+          const settings = JSON.parse(saved);
+          speedLimit = settings.limit || 60;
+          speedAlertEnabled = settings.alertEnabled !== false;
+          alertThreshold = settings.threshold || 10;
+        }
+        updateSpeedLimitDisplay();
+      }
+
+      // Save speed limit settings to localStorage
+      function saveSpeedLimitSettings() {
+        const settings = {
+          limit: speedLimit,
+          alertEnabled: speedAlertEnabled,
+          threshold: alertThreshold
+        };
+        localStorage.setItem('speedLimitSettings', JSON.stringify(settings));
+      }
+
+      // Update speed limit display
+      function updateSpeedLimitDisplay() {
+        document.getElementById('currentSpeedLimit').textContent = speedLimit;
+        document.getElementById('speedLimitInput').value = speedLimit;
+        document.getElementById('speedAlertEnabled').checked = speedAlertEnabled;
+        document.getElementById('alertThreshold').value = alertThreshold;
+      }
+
+      // Check speed and show alerts
+      function checkSpeedAlert(currentSpeed) {
+        const statusEl = document.getElementById('speedStatus');
+        const speedDiff = currentSpeed - speedLimit;
+
+        if (currentSpeed > speedLimit + alertThreshold) {
+          statusEl.textContent = 'Over Limit!';
+          statusEl.style.backgroundColor = '#ef476f';
+          statusEl.style.color = 'white';
+
+          if (speedAlertEnabled && !alertShown) {
+            showSpeedAlert(currentSpeed, speedDiff);
+            alertShown = true;
+          }
+        } else if (currentSpeed > speedLimit) {
+          statusEl.textContent = 'Near Limit';
+          statusEl.style.backgroundColor = '#ffd166';
+          statusEl.style.color = '#333';
+          alertShown = false;
+        } else {
+          statusEl.textContent = 'Normal';
+          statusEl.style.backgroundColor = '#06d6a0';
+          statusEl.style.color = 'white';
+          alertShown = false;
+        }
+      }
+
+      // Show speed alert notification
+      function showSpeedAlert(currentSpeed, overBy) {
+        // Create alert overlay
+        const alertDiv = document.createElement('div');
+        alertDiv.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          background: #ef476f;
+          color: white;
+          padding: 15px 20px;
+          border-radius: 8px;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+          z-index: 10000;
+          font-weight: bold;
+          animation: slideIn 0.3s ease-out;
+          max-width: 300px;
+        `;
+
+        alertDiv.innerHTML = `
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <i class="fas fa-exclamation-triangle" style="font-size: 20px;"></i>
+            <div>
+              <div style="font-size: 14px; margin-bottom: 5px;">SPEED LIMIT EXCEEDED!</div>
+              <div style="font-size: 18px;">${currentSpeed.toFixed(1)} km/h</div>
+              <div style="font-size: 12px; opacity: 0.9;">${overBy.toFixed(1)} km/h over limit</div>
+            </div>
+          </div>
+        `;
+
+        // Add close button
+        const closeBtn = document.createElement('button');
+        closeBtn.innerHTML = '×';
+        closeBtn.style.cssText = `
+          position: absolute;
+          top: 5px;
+          right: 10px;
+          background: none;
+          border: none;
+          color: white;
+          font-size: 20px;
+          cursor: pointer;
+          padding: 0;
+        `;
+        closeBtn.onclick = () => alertDiv.remove();
+        alertDiv.appendChild(closeBtn);
+
+        document.body.appendChild(alertDiv);
+
+        // Auto-remove after 5 seconds
+        setTimeout(() => {
+          if (alertDiv.parentNode) {
+            alertDiv.remove();
+          }
+        }, 5000);
+
+        // Add CSS animation
+        const style = document.createElement('style');
+        style.textContent = `
+          @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Update current speed display
+      function updateCurrentSpeed(speed) {
+        document.getElementById('currentVehicleSpeed').textContent = speed.toFixed(1) + ' km/h';
+        checkSpeedAlert(speed);
+      }
+
+      // Event listeners
+      document.getElementById('setSpeedLimitBtn').addEventListener('click', () => {
+        const input = document.getElementById('speedLimitInput');
+        const newLimit = parseInt(input.value);
+        if (newLimit >= 10 && newLimit <= 200) {
+          speedLimit = newLimit;
+          saveSpeedLimitSettings();
+          updateSpeedLimitDisplay();
+
+          // Show confirmation
+          const btn = document.getElementById('setSpeedLimitBtn');
+          const originalText = btn.textContent;
+          btn.textContent = '✓ Set!';
+          btn.style.backgroundColor = '#06d6a0';
+          setTimeout(() => {
+            btn.textContent = originalText;
+            btn.style.backgroundColor = '#3a86ff';
+          }, 1500);
+        } else {
+          alert('Please enter a speed limit between 10 and 200 km/h');
+        }
+      });
+
+      document.getElementById('speedAlertEnabled').addEventListener('change', (e) => {
+        speedAlertEnabled = e.target.checked;
+        saveSpeedLimitSettings();
+      });
+
+      document.getElementById('alertThreshold').addEventListener('change', (e) => {
+        alertThreshold = parseInt(e.target.value);
+        saveSpeedLimitSettings();
+      });
+
+      // Monitor speed from device data
+      function monitorSpeed() {
+        fetch('/api/devices/?_=' + Date.now(), { cache: 'no-store' })
+          .then(res => res.json())
+          .then(data => {
+            const device = (data.devices || []).find(d => d.identifier === 'esp_car');
+            if (device && device.speed !== undefined) {
+              updateCurrentSpeed(device.speed);
+            }
+          })
+          .catch(err => console.error('Speed monitoring error:', err));
+      }
+
+      // Initialize
+      loadSpeedLimitSettings();
+      setInterval(monitorSpeed, 2000); // Check speed every 2 seconds
+    })();
+  </script>
+  <script>
+    // History Page functionality
+    (function() {
+      let historySpeedChart = null;
+      let historyData = [];
+      
+      // Set default date range (last 7 days)
+      function setDefaultDates() {
+        const today = new Date();
+        const sevenDaysAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+        
+        document.getElementById('historyToDate').valueAsDate = today;
+        document.getElementById('historyFromDate').valueAsDate = sevenDaysAgo;
+      }
+
+      // Format time display
+      function formatDuration(minutes) {
+        const hours = Math.floor(minutes / 60);
+        const mins = minutes % 60;
+        if (hours > 0) return `${hours}h ${mins}m`;
+        return `${mins}m`;
+      }
+
+      // Load and analyze history data
+      async function loadHistoryData() {
+        try {
+          const fromDate = document.getElementById('historyFromDate').value;
+          const toDate = document.getElementById('historyToDate').value;
+          const viewType = document.getElementById('historyViewType').value;
+
+          // Fetch real history data from backend
+          let url = '/api/history/?device_id=esp_car';
+          if (fromDate) url += `&from=${fromDate}T00:00:00Z`;
+          if (toDate) url += `&to=${toDate}T23:59:59Z`;
+          
+          const res = await fetch(url + '&_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) throw new Error('Failed to fetch history data');
+          const data = await res.json();
+          
+          // Map API data to expected format
+          historyData = (data.locations || []).map(loc => ({
+            timestamp: new Date(loc.recorded_at),
+            lat: loc.lat,
+            lng: loc.lng,
+            speed: loc.speed || 0,
+          }));
+          
+          updateHistoryStatistics();
+          updateHistoryChart();
+          updateHistoryTrips();
+          updateHistoryLocations();
+        } catch (err) {
+          console.error('History load error', err);
+        }
+      }
+
+      // Update statistics
+      function updateHistoryStatistics() {
+        if (historyData.length === 0) return;
+
+        // Calculate metrics
+        const speeds = historyData.map(d => d.speed || 0);
+        const maxSpeed = Math.max(...speeds);
+        const avgSpeed = speeds.reduce((a, b) => a + b, 0) / speeds.length;
+        const distances = [];
+        
+        for (let i = 1; i < historyData.length; i++) {
+          const prev = historyData[i - 1];
+          const curr = historyData[i];
+          // Simple distance calculation (in km)
+          const distance = Math.sqrt(
+            Math.pow((curr.lat - prev.lat) * 111, 2) +
+            Math.pow((curr.lng - prev.lng) * 111 * Math.cos(curr.lat * Math.PI / 180), 2)
+          );
+          distances.push(distance);
+        }
+        
+        const totalDistance = distances.reduce((a, b) => a + b, 0);
+        const totalTime = historyData.length * 5; // minutes (5 min per point)
+        const tripCount = Math.ceil(totalTime / 30); // estimate trips
+
+        document.getElementById('historyTotalDistance').textContent = totalDistance.toFixed(2) + ' km';
+        document.getElementById('historyAvgSpeed').textContent = avgSpeed.toFixed(1) + ' km/h';
+        document.getElementById('historyMaxSpeed').textContent = maxSpeed + ' km/h';
+        document.getElementById('historyTotalTime').textContent = formatDuration(totalTime);
+        document.getElementById('historyTotalTrips').textContent = tripCount;
+      }
+
+      // Create speed trend chart
+      function updateHistoryChart() {
+        const ctx = document.getElementById('historySpeedChart');
+        if (!ctx) return;
+
+        if (historySpeedChart) historySpeedChart.destroy();
+
+        const times = historyData.map(d => {
+          const t = new Date(d.timestamp);
+          return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        });
+        const speeds = historyData.map(d => d.speed || 0);
+
+        historySpeedChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: times,
+            datasets: [{
+              label: 'Speed (km/h)',
+              data: speeds,
+              borderColor: '#3a86ff',
+              backgroundColor: 'rgba(58, 134, 255, 0.1)',
+              tension: 0.3,
+              fill: true,
+              pointRadius: 3,
+              pointBackgroundColor: '#3a86ff',
+              borderWidth: 2,
+              pointHoverRadius: 5
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(0,0,0,0.9)',
+                padding: 10,
+                callbacks: { label: (ctx) => ctx.parsed.y.toFixed(1) + ' km/h' }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                max: 100,
+                grid: { color: 'rgba(255,255,255,0.1)' },
+                ticks: { color: 'rgba(255,255,255,0.8)' }
+              },
+              x: {
+                grid: { color: 'rgba(255,255,255,0.05)' },
+                ticks: { color: 'rgba(255,255,255,0.8)' }
+              }
+            }
+          }
+        });
+      }
+
+      // Update recent trips list
+      function updateHistoryTrips() {
+        const tripsList = document.getElementById('historyTripsList');
+        if (!historyData.length) {
+          tripsList.innerHTML = '<p style="margin: 0; font-size: 12px; opacity: 0.7;">No trips found</p>';
+          return;
+        }
+
+        const trips = [];
+        let tripStart = 0;
+
+        for (let i = 1; i < historyData.length; i++) {
+          const timeDiff = (historyData[i].timestamp - historyData[i-1].timestamp) / 60000; // minutes
+          if (timeDiff > 15) { // End of trip
+            trips.push({
+              start: historyData[tripStart].timestamp,
+              end: historyData[i-1].timestamp,
+              avgSpeed: (historyData.slice(tripStart, i).map(d => d.speed || 0).reduce((a, b) => a + b, 0) / (i - tripStart)).toFixed(1)
+            });
+            tripStart = i;
+          }
+        }
+
+        tripsList.innerHTML = trips.slice(-5).map(trip => `
+          <div style="background: rgba(255,255,255,0.08); padding: 8px; border-radius: 4px; border-left: 3px solid #06d6a0;">
+            <p style="margin: 0; font-size: 11px; font-weight: bold;">${trip.start.toLocaleString().split(',')[0]}</p>
+            <p style="margin: 2px 0 0 0; font-size: 10px; ">
+              ${trip.start.toLocaleTimeString()} → ${trip.end.toLocaleTimeString()}<br>
+              Avg: ${trip.avgSpeed} km/h
+            </p>
+          </div>
+        `).join('');
+      }
+
+      // Update locations table
+      function updateHistoryLocations() {
+        const table = document.getElementById('historyLocationsTable');
+        if (!historyData.length) {
+          table.innerHTML = '<tr><td colspan="4" style="padding: 12px; text-align: center; opacity: 0.7;">No location data</td></tr>';
+          return;
+        }
+
+        table.innerHTML = historyData.slice(-10).reverse().map(loc => {
+          const speedColor = loc.speed > 60 ? '#06d6a0' : loc.speed > 30 ? '#ffd166' : '#ef476f';
+          return `
+            <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); transition: background 0.2s;">
+              <td style="padding: 8px; color: rgba(255,255,255,0.8);">${loc.timestamp.toLocaleString()}</td>
+              <td style="padding: 8px; color: rgba(255,255,255,0.8);">${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}</td>
+              <td style="padding: 8px; font-weight: bold; color: ${speedColor};">${loc.speed} km/h</td>
+              <td style="padding: 8px;">
+                <span style="background: ${speedColor}; color: white; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: bold;">
+                  ${loc.speed > 60 ? 'FAST' : loc.speed > 30 ? 'NORMAL' : 'SLOW'}
+                </span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Event listeners
+      document.getElementById('historyRefreshBtn').addEventListener('click', loadHistoryData);
+      document.getElementById('historyViewType').addEventListener('change', loadHistoryData);
+
+      // Initialize on page load
+      setDefaultDates();
+      
+      // Load when history button is clicked
+      const historyBtn = document.querySelector('[data-popup-target="#historyPopup"]');
+      if (historyBtn) {
+        historyBtn.addEventListener('click', () => {
+          setTimeout(loadHistoryData, 100);
+        });
+      }
+    })();
+
+    // Alerts functionality
+    (function() {
+      async function loadAlerts() {
+        try {
+          const res = await fetch('/api/alerts/?_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) throw new Error('Failed to fetch alerts');
+          const data = await res.json();
+          
+          const alertsList = document.getElementById('alertsList');
+          if (!alertsList) return;
+          
+          if (data.alerts.length === 0) {
+            alertsList.innerHTML = '<p style="text-align: center; opacity: 0.7;">No active alerts</p>';
+            return;
+          }
+          
+          alertsList.innerHTML = data.alerts.map(alert => `
+            <div style="background: rgba(255,255,255,0.1); padding: 12px; border-radius: 8px; border-left: 4px solid ${
+              alert.alert_type === 'stationary' ? '#ffd166' :
+              alert.alert_type === 'offline' ? '#ef476f' :
+              alert.alert_type === 'speed' ? '#06d6a0' : '#3a86ff'
+            };">
+              <div style="display: flex; justify-content: space-between; align-items: start;">
+                <div>
+                  <strong style="color: #fff;">${alert.device_name || alert.device}</strong>
+                  <span style="background: rgba(255,255,255,0.2); padding: 2px 6px; border-radius: 4px; font-size: 0.8em; margin-left: 8px;">${alert.alert_type}</span>
+                </div>
+                <small style="color: #cbd5e1;">${new Date(alert.created_at).toLocaleString()}</small>
+              </div>
+              <p style="margin: 8px 0 0 0; color: #cbd5e1;">${alert.message}</p>
+              <button onclick="resolveAlert(${alert.id})" style="background: #06d6a0; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8em;">Resolve</button>
+            </div>
+          `).join('');
+          
+          // Update alerts badge
+          const alertsBadge = document.getElementById('alertsBadge');
+          if (alertsBadge) alertsBadge.textContent = data.alerts.length;
+        } catch (err) {
+          console.error('Alerts load error', err);
+          document.getElementById('alertsList').innerHTML = '<p style="text-align: center; color: #ef476f;">Failed to load alerts</p>';
+        }
+      }
+      
+      // Load when alerts button is clicked
+      const alertsBtn = document.querySelector('[data-popup-target="#alertsPopup"]');
+      if (alertsBtn) {
+        alertsBtn.addEventListener('click', () => {
+          setTimeout(loadAlerts, 100);
+        });
+      }
+      
+      // Refresh alerts every 30 seconds
+      setInterval(loadAlerts, 30000);
+    })();
+
+    // Global function to resolve alert
+    function resolveAlert(alertId) {
+      fetch('/api/alerts/resolve/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: alertId }),
+      }).then(() => {
+        // Reload alerts
+        const alertsBtn = document.querySelector('[data-popup-target="#alertsPopup"]');
+        if (alertsBtn) alertsBtn.click();
+      });
+    }
+
+    // ============================================
+    // AUTO-REFRESH GPS DATA FROM ESP32
+    // ============================================
+    function refreshGPSData() {
+      const OFFLINE_TIMEOUT = 30000; // 30 seconds
+      
+      fetch('/api/devices/')
+        .then(response => response.json())
+        .then(data => {
+          if (data.devices && data.devices.length > 0) {
+            // Update GPS Updates Panel
+            const gpsUpdates = document.getElementById('gpsUpdates');
+            let hiddenDevices = JSON.parse(localStorage.getItem('hiddenDevices') || '[]');
+            gpsUpdates.innerHTML = data.devices.map(device => {
+              if (hiddenDevices.includes(device.identifier)) return ''; // Skip hidden devices
+              
+              const lastSeenTime = device.last_seen 
+                ? new Date(device.last_seen).toLocaleString() 
+                : 'Never';
+              const isOffline = device.last_seen ? (Date.now() - new Date(device.last_seen).getTime()) > OFFLINE_TIMEOUT : true;
+              const statusText = isOffline ? '🔴 OFFLINE' : '🟢 ONLINE';
+              const statusColor = isOffline ? '#ef476f' : '#06d6a0';
+              const bgColor = isOffline ? 'rgba(239,71,111,0.15)' : 'rgba(0,200,100,0.2)';
+              const borderColor = isOffline ? '#ef476f' : '#06d6a0';
+              
+              return `
+                <div id="gps-card-${device.identifier}" style="background: ${bgColor}; padding: 12px; margin: 8px 0; border-radius: 6px; border-left: 4px solid ${borderColor}; position: relative; padding-right: 35px;">
+                  <button class="gps-close-btn" data-device-id="${device.identifier}" style="
+                    position: absolute;
+                    top: 8px;
+                    right: 8px;
+                    width: 20px;
+                    height: 20px;
+                    background: rgba(255,255,255,0.2);
+                    border: none;
+                    border-radius: 50%;
+                    color: #fff;
+                    cursor: pointer;
+                    font-size: 14px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    transition: all 0.3s ease;
+                    padding: 0;
+                  " onmouseover="this.style.background='rgba(255,255,255,0.4)'" onmouseout="this.style.background='rgba(255,255,255,0.2)'">✕</button>
+                  
+                  <p style="margin: 0 0 5px 0; font-weight: bold; color: ${borderColor};">📍 ${device.identifier}</p>
+                  <p style="margin: 3px 0; font-size: 12px; color: ${statusColor}; font-weight: bold;">${statusText}</p>
+                  <p style="margin: 3px 0; font-size: 13px;"><strong>Latitude:</strong> <span style="color: #3a86ff; font-family: monospace;">${parseFloat(device.lat).toFixed(6)}</span></p>
+                  <p style="margin: 3px 0; font-size: 13px;"><strong>Longitude:</strong> <span style="color: #3a86ff; font-family: monospace;">${parseFloat(device.lng).toFixed(6)}</span></p>
+                  <p style="margin: 3px 0; font-size: 13px;"><strong>Speed:</strong> <span style="color: #ffd166; font-weight: bold;">${device.speed.toFixed(2)} km/h</span></p>
+                  <p style="margin: 3px 0; font-size: 12px; color: #ccc;"><strong>Last Update:</strong> ${lastSeenTime}</p>
+                </div>
+              `;
+            }).join('');
+            
+            // Add event listeners to GPS close buttons
+            document.querySelectorAll('.gps-close-btn').forEach(btn => {
+              btn.addEventListener('click', function() {
+                const deviceId = this.dataset.deviceId;
+                let hiddenDevices = JSON.parse(localStorage.getItem('hiddenDevices') || '[]');
+                if (!hiddenDevices.includes(deviceId)) {
+                  hiddenDevices.push(deviceId);
+                  localStorage.setItem('hiddenDevices', JSON.stringify(hiddenDevices));
+                }
+                const cardElement = document.getElementById(`gps-card-${deviceId}`);
+                if (cardElement) {
+                  cardElement.style.animation = 'fadeOut 0.3s ease';
+                  setTimeout(() => {
+                    cardElement.style.display = 'none';
+                  }, 300);
+                }
+              });
+            });
+
+            // Update Live Device Info Panel
+            const liveDeviceInfo = document.getElementById('liveDeviceInfo');
+            let hiddenDevices = JSON.parse(localStorage.getItem('hiddenDevices') || '[]');
+            liveDeviceInfo.innerHTML = data.devices.map(device => {
+              if (hiddenDevices.includes(device.identifier)) return ''; // Skip hidden devices
+              
+              const lastSeenTime = device.last_seen 
+                ? new Date(device.last_seen).toLocaleString() 
+                : '--:--:--';
+              const isOffline = device.last_seen ? (Date.now() - new Date(device.last_seen).getTime()) > OFFLINE_TIMEOUT : true;
+              const statusText = isOffline ? '🔴 OFFLINE' : '🟢 ONLINE';
+              const statusColor = isOffline ? '#ef476f' : '#06d6a0';
+              const bgColor = isOffline ? 'rgba(239,71,111,0.2)' : 'rgba(0,200,100,0.3)';
+              const borderColor = isOffline ? '#ef476f' : '#06d6a0';
+              
+              return `
+                <div id="device-card-${device.identifier}" style="background: ${bgColor}; padding: 15px; margin: 8px 0; border-radius: 8px; border: 2px solid ${borderColor}; position: relative;">
+                  <button class="device-close-btn" data-device-id="${device.identifier}" style="
+                    position: absolute;
+                    top: 8px;
+                    right: 8px;
+                    width: 24px;
+                    height: 24px;
+                    background: rgba(255,255,255,0.2);
+                    border: none;
+                    border-radius: 50%;
+                    color: #fff;
+                    cursor: pointer;
+                    font-size: 16px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    transition: all 0.3s ease;
+                  " onmouseover="this.style.background='rgba(255,255,255,0.4)'" onmouseout="this.style.background='rgba(255,255,255,0.2)'">✕</button>
+                  
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-right: 30px;">
+                    <h5 style="margin: 0; color: ${borderColor};">🚗 ${device.identifier}</h5>
+                    <span style="background: ${statusColor}; color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${statusText}</span>
+                  </div>
+                  <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
+                    <tr>
+                      <td style="padding: 4px; color: #ccc;"><strong>LAT:</strong></td>
+                      <td style="padding: 4px; color: #3a86ff; font-family: monospace; text-align: right;">${parseFloat(device.lat).toFixed(6)}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 4px; color: #ccc;"><strong>LNG:</strong></td>
+                      <td style="padding: 4px; color: #3a86ff; font-family: monospace; text-align: right;">${parseFloat(device.lng).toFixed(6)}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 4px; color: #ccc;"><strong>SPEED:</strong></td>
+                      <td style="padding: 4px; color: #ffd166; font-weight: bold; text-align: right;">${device.speed.toFixed(2)} km/h</td>
+                    </tr>
+                    <tr style="border-top: 1px solid rgba(255,255,255,0.1);">
+                      <td style="padding: 4px; color: #ccc;"><strong>LAST SEEN:</strong></td>
+                      <td style="padding: 4px; color: ${statusColor}; text-align: right; font-size: 12px;">${lastSeenTime}</td>
+                    </tr>
+                  </table>
+                </div>
+              `;
+            }).join('');
+            
+            // Add event listeners to close buttons
+            document.querySelectorAll('.device-close-btn').forEach(btn => {
+              btn.addEventListener('click', function() {
+                const deviceId = this.dataset.deviceId;
+                let hiddenDevices = JSON.parse(localStorage.getItem('hiddenDevices') || '[]');
+                if (!hiddenDevices.includes(deviceId)) {
+                  hiddenDevices.push(deviceId);
+                  localStorage.setItem('hiddenDevices', JSON.stringify(hiddenDevices));
+                }
+                const cardElement = document.getElementById(`device-card-${deviceId}`);
+                if (cardElement) {
+                  cardElement.style.animation = 'fadeOut 0.3s ease';
+                  setTimeout(() => {
+                    cardElement.style.display = 'none';
+                  }, 300);
+                }
+              });
+            });
+          }
+        })
+        .catch(err => {
+          console.error('GPS data fetch error:', err);
+          document.getElementById('gpsUpdates').innerHTML = '<div style="text-align: center; padding: 20px; color: #ef476f;"><p>Error fetching GPS data</p></div>';
+        });
+    }
+
+    // Initial fetch
+    refreshGPSData();
+    
+    // Auto-refresh every 2 seconds
+    setInterval(refreshGPSData, 2000);
+  </script>
+  </script>
+</body>
+</html>
