@@ -1665,6 +1665,176 @@
     updateDeviceSelector();
     setInterval(updateDeviceSelector, 10000);
 
+    let lastButtonEventTimestamp = null;
+    const pageLoadTimestamp = Date.now();
+
+    function showButtonAuthModal(eventData) {
+      const resultModal = document.getElementById('cameraAuthResultModal');
+      const resultContent = document.getElementById('cameraAuthResultContent');
+      const modalBackdrop = document.querySelector('.modal-backdrop');
+      if (!resultModal || !resultContent || !modalBackdrop) {
+        return;
+      }
+
+      const userName = eventData.user || eventData.driver || 'Unknown';
+      const similarity = eventData.similarity != null ? eventData.similarity : 0;
+      let resultHTML = '';
+
+      if (eventData.status === 'pending') {
+        resultHTML = `
+          <div style="background: rgba(15, 23, 42, 0.95); border: 2px solid rgba(56, 189, 248, 0.4); border-radius: 16px; padding: 28px; text-align: center;">
+            <div style="font-size: 48px; margin-bottom: 16px;">⏳</div>
+            <h3 style="color: #38bdf8; font-size: 22px; margin-bottom: 12px;">Authenticating...</h3>
+            <p style="color: #cbd5e1; font-size: 14px; margin: 0 0 20px 0;">Please wait while the D13 button request is verified with face recognition.</p>
+            <p style="color: #94a3b8; font-size: 12px; margin: 0;">Trigger received for device: ${eventData.device_id || 'unknown'}</p>
+          </div>
+        `;
+      } else if (eventData.status === 'ok') {
+        if (eventData.result === 'pass') {
+          // ✅ Activate pin D15 on successful authentication from ESP button
+          activateMotorOnAuth();
+          
+          resultHTML = `
+            <div style="background: rgba(34, 197, 94, 0.15); border: 2px solid #22c55e; border-radius: 12px; padding: 24px; text-align: center;">
+              <div style="font-size: 48px; margin-bottom: 16px;">✅</div>
+              <h3 style="color: #22c55e; font-size: 20px; margin: 0 0 12px 0; font-weight: 700;">Authentication Successful!</h3>
+              <p style="color: #cbd5e1; font-size: 14px; margin: 0 0 16px 0;">ESP Button triggered face authentication passed</p>
+              <div style="background: rgba(255, 255, 255, 0.05); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+                <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #22c55e;">User:</strong> ${userName}</p>
+                <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #22c55e;">Similarity:</strong> ${similarity}%</p>
+                <p style="margin: 8px 0; color: #cbd5e1; font-size: 12px;">${eventData.message || 'User authenticated via face recognition'}</p>
+                <p style="margin: 8px 0; color: #a78bfa; font-size: 12px;"><strong>🔌 PIN D15 Activated for 10 seconds</strong></p>
+              </div>
+              <button onclick="hideCameraAuthModal()" style="background: #22c55e; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+            </div>
+          `;
+          showToast('✅ ESP Button: Authentication passed! PIN D15 activated for 10 seconds!', 'success');
+        } else if (eventData.result === 'uncertain') {
+          // ⚠️ Uncertain match
+          playAlarmBuzz();
+          resultHTML = `
+            <div style="background: rgba(255, 193, 7, 0.15); border: 2px solid #ffc107; border-radius: 12px; padding: 24px; text-align: center;">
+              <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+              <h3 style="color: #ffc107; font-size: 20px; margin: 0 0 12px 0; font-weight: 700;">Uncertain Match</h3>
+              <p style="color: #cbd5e1; font-size: 14px; margin: 0 0 16px 0;">The system is not confident about this face match</p>
+              <div style="background: rgba(255, 255, 255, 0.05); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+                <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #ffc107;">Possible Match:</strong> ${userName}</p>
+                <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #ffc107;">Similarity:</strong> ${similarity}%</p>
+                <p style="margin: 8px 0; color: #cbd5e1; font-size: 12px;">${eventData.message || 'Match confidence is moderate'}</p>
+              </div>
+              <button onclick="hideCameraAuthModal()" style="background: #f59e0b; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+            </div>
+          `;
+          showToast('⚠️ ESP Button: Uncertain face match detected', 'warning');
+        } else {
+          // ❌ Authentication failed
+          playAlarmBuzz();
+          resultHTML = `
+            <div style="background: rgba(239, 68, 68, 0.15); border: 2px solid #ef4444; border-radius: 12px; padding: 24px; text-align: center;">
+              <div style="font-size: 48px; margin-bottom: 16px;">❌</div>
+              <h3 style="color: #ef4444; font-size: 20px; margin: 0 0 12px 0; font-weight: 700;">Authentication Failed</h3>
+              <p style="color: #cbd5e1; font-size: 14px; margin: 0 0 16px 0;">Face authentication did not match any registered users</p>
+              <div style="background: rgba(255, 255, 255, 0.05); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+                <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #fca5a5;">Name:</strong> ${userName}</p>
+                <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #fca5a5;">Similarity:</strong> ${similarity}%</p>
+                <p style="margin: 8px 0; color: #cbd5e1; font-size: 12px;">${eventData.message || 'No valid match found'}</p>
+              </div>
+              <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                <button onclick="bypassAuthenticationFromPopup()" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4); transition: all 0.3s ease;">
+                  <i class="fas fa-unlock"></i> Bypass (10s Motor)
+                </button>
+                <button onclick="hideCameraAuthModal()" style="background: #ef4444; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600;">Close</button>
+              </div>
+            </div>
+          `;
+          showToast('❌ ESP Button: Face authentication failed', 'error');
+        }
+      } else if (eventData.status === 'error') {
+        playAlarmBuzz();
+        resultHTML = `
+          <div style="background: rgba(239, 68, 68, 0.15); border: 2px solid #ef4444; border-radius: 12px; padding: 24px; text-align: center;">
+            <div style="font-size: 48px; margin-bottom: 16px;">❌</div>
+            <h3 style="color: #ef4444; font-size: 20px; margin: 0 0 12px 0; font-weight: 700;">Button Trigger Error</h3>
+            <p style="color: #cbd5e1; font-size: 14px; margin: 0 0 16px 0;">${eventData.message || 'Unable to process button trigger'}</p>
+            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+              <button onclick="bypassAuthenticationFromPopup()" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600;">Bypass</button>
+              <button onclick="hideCameraAuthModal()" style="background: #ef4444; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600;">Close</button>
+            </div>
+          </div>
+        `;
+        showToast(`❌ ESP Button Error: ${eventData.message || 'Unknown error'}`, 'error');
+      }
+
+      resultContent.innerHTML = resultHTML;
+      resultModal.style.display = 'block';
+      modalBackdrop.style.display = 'block';
+    }
+
+    async function pollButtonTriggerEvents() {
+      try {
+        const response = await fetch('/api/button-trigger-status/?_=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) {
+          console.warn('Button trigger poll failed:', response.status);
+          return;
+        }
+
+        const eventData = await response.json();
+        if (!eventData.timestamp) {
+          return;
+        }
+
+        const eventTime = Date.parse(eventData.timestamp);
+        if (isNaN(eventTime) || eventTime <= pageLoadTimestamp) {
+          return;
+        }
+
+        if (eventData.timestamp === lastButtonEventTimestamp) {
+          return;
+        }
+
+        lastButtonEventTimestamp = eventData.timestamp;
+
+        if (eventData.status === 'pending') {
+          showToast('🔄 D13 button pressed - performing face recognition...', 'info');
+          showButtonAuthModal(eventData);
+        } else if (eventData.status === 'ok') {
+          // Handle different result types
+          if (eventData.result === 'pass') {
+            showToast(`✅ D13 Button: Face authentication passed! PIN D15 activated!`, 'success');
+            showButtonAuthModal(eventData);
+            // PIN D15 activation is handled in showButtonAuthModal via activateMotorOnAuth()
+            if (eventData.pin_d15) {
+              if (eventData.pin_d15.success) {
+                console.log('[PIN D15] Backend activation successful');
+              } else if (eventData.pin_d15.error || eventData.pin_d15.message) {
+                console.warn('[PIN D15] Backend activation warning:', eventData.pin_d15.message || eventData.pin_d15.error);
+              }
+            }
+          } else if (eventData.result === 'uncertain') {
+            showToast(`⚠️ D13 Button: Uncertain face match (${eventData.similarity || 0}% similarity)`, 'warning');
+            showButtonAuthModal(eventData);
+          } else if (eventData.result === 'fail' || eventData.result === 'unknown') {
+            showToast(`❌ D13 Button: Face authentication failed`, 'warning');
+            showButtonAuthModal(eventData);
+          } else {
+            const toastType = eventData.result === 'fail' || eventData.result === 'unknown' ? 'warning' : 'success';
+            showToast(`D13 button: ${eventData.message || 'Action completed'}`, toastType);
+            showButtonAuthModal(eventData);
+          }
+        } else if (eventData.status === 'error') {
+          showToast(`❌ D13 button trigger error: ${eventData.message || 'Unknown error'}`, 'error');
+          showButtonAuthModal(eventData);
+        } else {
+          showToast(`D13 button trigger: ${eventData.message || 'Event received'}`, 'info');
+        }
+      } catch (err) {
+        console.error('Button trigger polling error:', err);
+      }
+    }
+
+    pollButtonTriggerEvents();
+    setInterval(pollButtonTriggerEvents, 2000);
+
     // Hamburger menu
     document.getElementById('hamburger-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2018,6 +2188,152 @@
     });
 
     // Authenticate user handler
+    async function activateMotorOnAuth() {
+      /**
+       * Activates pin D15 on ESP32 via Django API endpoint
+       * Called automatically on successful face authentication
+       * Pin D15 will be activated for 10 seconds
+       */
+      console.log("\n╔═══════════════════════════════════════╗");
+      console.log("║    🔌 PIN D15 ACTIVATION TRIGGERED   ║");
+      console.log("╚═══════════════════════════════════════╝");
+      console.log("[PIN D15] Calling Django API: /api/activate-pin-d15/");
+      
+      showToast("🔌 Activating PIN D15 for 10 seconds...", "info");
+      
+      try {
+        const response = await fetch('/api/activate-pin-d15/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken') || ''
+          },
+          body: JSON.stringify({})
+        });
+
+        const data = await response.json();
+        
+        console.log("[PIN D15] Response Status:", response.status);
+        console.log("[PIN D15] Response Data:", data);
+        
+        if (response.ok) {
+          console.log("[PIN D15] ✅ PIN D15 ACTIVATED SUCCESSFULLY!");
+          console.log("[PIN D15] Duration: 10 seconds");
+          showToast("✅ PIN D15 activated for 10 seconds!", "success");
+          console.log(JSON.stringify(data, null, 2));
+        } else {
+          console.error("[PIN D15] ❌ API returned error");
+          console.error("[PIN D15] Message:", data.message);
+          console.error("[PIN D15] Help:", data.help);
+          showToast("⚠️ PIN D15 activation failed: " + (data.message || "Unknown error"), "warning");
+        }
+        
+        console.log("╚═══════════════════════════════════════╝\n");
+        
+      } catch (error) {
+        console.error("[PIN D15] ❌ Fetch Error:", error.message);
+        console.error("[PIN D15] Make sure Django server is running");
+        showToast("❌ PIN D15 activation failed: " + error.message, "error");
+      }
+    }
+
+    let alarmAudioCtx = null;
+    let alarmOscillator = null;
+    let alarmGainNode = null;
+
+    function stopAlarmBuzz() {
+      try {
+        if (alarmGainNode) {
+          const now = alarmGainNode.context.currentTime;
+          alarmGainNode.gain.cancelScheduledValues(now);
+          alarmGainNode.gain.setTargetAtTime(0.0001, now, 0.01);
+        }
+        if (alarmOscillator && alarmAudioCtx) {
+          alarmOscillator.stop(alarmAudioCtx.currentTime + 0.05);
+        }
+        if (alarmAudioCtx) {
+          setTimeout(() => {
+            alarmAudioCtx.close().catch(() => {});
+          }, 100);
+        }
+      } catch (err) {
+        console.error('Stop alarm failed:', err);
+      } finally {
+        alarmOscillator = null;
+        alarmGainNode = null;
+        alarmAudioCtx = null;
+      }
+    }
+
+    function playAlarmBuzz() {
+      stopAlarmBuzz();
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        alarmAudioCtx = new AudioContext();
+        alarmOscillator = alarmAudioCtx.createOscillator();
+        alarmGainNode = alarmAudioCtx.createGain();
+
+        alarmOscillator.type = 'sawtooth';
+        alarmOscillator.frequency.setValueAtTime(1200, alarmAudioCtx.currentTime);
+        alarmGainNode.gain.setValueAtTime(0.0001, alarmAudioCtx.currentTime);
+        alarmGainNode.gain.exponentialRampToValueAtTime(0.28, alarmAudioCtx.currentTime + 0.02);
+
+        alarmOscillator.connect(alarmGainNode);
+        alarmGainNode.connect(alarmAudioCtx.destination);
+        alarmOscillator.start();
+      } catch (err) {
+        console.error('Alarm sound failed:', err);
+      }
+    }
+
+    function hideCameraAuthModal() {
+      stopAlarmBuzz();
+      document.getElementById('cameraAuthResultModal').style.display = 'none';
+      document.querySelector('.modal-backdrop').style.display = 'none';
+    }
+
+    // Bypass authentication - activate motor for 10 seconds
+    async function bypassAuthentication() {
+      console.log("\n╔═══════════════════════════════════════╗");
+      console.log("║    🔓 BYPASS AUTHENTICATION TRIGGERED║");
+      console.log("╚═══════════════════════════════════════╝");
+      console.log("[BYPASS] Activating motor for 10 seconds without authentication");
+
+      stopAlarmBuzz();
+      // Close the modal first
+      document.getElementById('cameraAuthResultModal').style.display = 'none';
+      document.querySelector('.modal-backdrop').style.display = 'none';
+
+      // Call the same motor activation function
+      await activateMotorOnAuth();
+
+      showToast('🔓 Bypass activated! Motor running for 10 seconds.', 'warning');
+    }
+
+    async function bypassAuthenticationFromPopup() {
+      stopAlarmBuzz();
+      hideCameraAuthModal();
+      await activateMotorOnAuth();
+      showToast('🔓 Bypass activated from popup! Motor running for 10 seconds.', 'warning');
+    }
+
+    // Helper function to get CSRF token
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, name.length + 1) === (name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
+    }
+
+    // Authenticate user handler
     document.getElementById('authCaptureBtn')?.addEventListener('click', async () => {
       const video = document.getElementById('authCamera');
       const canvas = document.getElementById('authCanvas');
@@ -2080,6 +2396,7 @@
         if (modal) {
           modal.style.display = 'none';
           document.querySelector('.modal-backdrop').style.display = 'none';
+          stopAlarmBuzz();
 
           // Cleanup cameras if management modal
           if (modal.id === 'managementPopup') {
@@ -2101,8 +2418,7 @@
     if (cameraAuthResultCloseBtn) {
       cameraAuthResultCloseBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        document.getElementById('cameraAuthResultModal').style.display = 'none';
-        document.querySelector('.modal-backdrop').style.display = 'none';
+        hideCameraAuthModal();
       });
     }
 
@@ -2154,6 +2470,7 @@
           }
         }
       });
+      stopAlarmBuzz();
       document.querySelector('.modal-backdrop').style.display = 'none';
     });
 
@@ -2285,6 +2602,9 @@
         let resultHTML = '';
         if (response.ok) {
           if (result.result === 'pass') {
+            // ✅ Activate pin D15 on successful authentication
+            activateMotorOnAuth();
+            
             resultHTML = `
               <div style="background: rgba(34, 197, 94, 0.15); border: 2px solid #22c55e; border-radius: 12px; padding: 24px; text-align: center;">
                 <div style="font-size: 48px; margin-bottom: 16px;">✅</div>
@@ -2294,12 +2614,14 @@
                   <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #22c55e;">User:</strong> ${result.user || 'Unknown'}</p>
                   <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #22c55e;">Similarity:</strong> ${result.similarity || 0}%</p>
                   <p style="margin: 8px 0; color: #cbd5e1; font-size: 12px;">${result.message || ''}</p>
+                  <p style="margin: 8px 0; color: #a78bfa; font-size: 12px;"><strong>🔌 PIN D15 Activated for 10 seconds</strong></p>
                 </div>
-                <button onclick="document.getElementById('cameraAuthResultModal').style.display='none'; document.querySelector('.modal-backdrop').style.display='none';" style="background: #22c55e; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+                <button onclick="hideCameraAuthModal()" style="background: #22c55e; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
               </div>
             `;
-            showToast('✅ Authentication passed!', 'success');
+            showToast('✅ Authentication passed! PIN D15 activated for 10 seconds!', 'success');
           } else if (result.result === 'uncertain') {
+            playAlarmBuzz();
             resultHTML = `
               <div style="background: rgba(255, 193, 7, 0.15); border: 2px solid #ffc107; border-radius: 12px; padding: 24px; text-align: center;">
                 <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
@@ -2310,11 +2632,12 @@
                   <p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #ffc107;">Similarity:</strong> ${result.similarity || 0}%</p>
                   <p style="margin: 8px 0; color: #cbd5e1; font-size: 12px;">${result.message || ''}</p>
                 </div>
-                <button onclick="document.getElementById('cameraAuthResultModal').style.display='none'; document.querySelector('.modal-backdrop').style.display='none';" style="background: #f59e0b; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+                <button onclick="hideCameraAuthModal()" style="background: #f59e0b; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
               </div>
             `;
             showToast('⚠️ Uncertain match detected', 'warning');
           } else {
+            playAlarmBuzz();
             resultHTML = `
               <div style="background: rgba(239, 68, 68, 0.15); border: 2px solid #ef4444; border-radius: 12px; padding: 24px; text-align: center;">
                 <div style="font-size: 48px; margin-bottom: 16px;">❌</div>
@@ -2324,7 +2647,12 @@
                   <p style="margin: 8px 0; color: #cbd5e1; font-size: 12px;">${result.message || 'Unknown error'}</p>
                   ${result.similarity ? `<p style="margin: 8px 0; color: #94a3b8; font-size: 12px;"><strong style="color: #fca5a5;">Best Match Similarity:</strong> ${result.similarity}%</p>` : ''}
                 </div>
-                <button onclick="document.getElementById('cameraAuthResultModal').style.display='none'; document.querySelector('.modal-backdrop').style.display='none';" style="background: #ef4444; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+                <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                  <button onclick="bypassAuthentication()" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4); transition: all 0.3s ease;">
+                    <i class="fas fa-unlock"></i> Bypass (10s Motor)
+                  </button>
+                  <button onclick="hideCameraAuthModal()" style="background: #ef4444; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px;">Close</button>
+                </div>
               </div>
             `;
             showToast('❌ Authentication failed', 'error');
@@ -2337,7 +2665,7 @@
               <div style="background: rgba(255, 255, 255, 0.05); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
                 <p style="margin: 0; color: #cbd5e1; font-size: 12px; word-break: break-word;">${result.error || result.message || 'Authentication service error'}</p>
               </div>
-              <button onclick="document.getElementById('cameraAuthResultModal').style.display='none'; document.querySelector('.modal-backdrop').style.display='none';" style="background: #ef4444; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+              <button onclick="hideCameraAuthModal()" style="background: #ef4444; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
             </div>
           `;
           showToast(`Error: ${result.error || 'Authentication failed'}`, 'error');
@@ -2357,7 +2685,7 @@
             <div style="background: rgba(255, 255, 255, 0.05); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
               <p style="margin: 0; color: #cbd5e1; font-size: 12px; word-break: break-word;">${error.message}</p>
             </div>
-            <button onclick="document.getElementById('cameraAuthResultModal').style.display='none'; document.querySelector('.modal-backdrop').style.display='none';" style="background: #ef4444; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
+            <button onclick="hideCameraAuthModal()" style="background: #ef4444; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 600;">Close</button>
           </div>
         `;
         document.querySelector('.modal-backdrop').style.display = 'block';

@@ -39,6 +39,12 @@ urlpatterns = [
     path('api/user/register/', views.register_user, name='register_user'),
     path('api/user/authenticate/', views.authenticate_user, name='authenticate_user'),
     path('api/user/delete/', views.delete_user, name='delete_user'),
+    # Motor control endpoints
+    path('api/activate-motor/', views.activate_motor, name='activate_motor'),
+    # Pin D15 control endpoints (for face authentication trigger)
+    path('api/activate-pin-d15/', views.activate_pin_d15, name='activate_pin_d15'),
+    path('api/esp-button-trigger/', views.esp_button_trigger, name='esp_button_trigger'),
+    path('api/button-trigger-status/', views.button_trigger_status, name='button_trigger_status'),
 ]
 
 if settings.DEBUG:

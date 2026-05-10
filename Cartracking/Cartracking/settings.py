@@ -128,7 +128,10 @@ STATICFILES_DIRS = [BASE_DIR / "main" / "static"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-ESP32_CAMERA_URL = os.environ.get('ESP32_CAMERA_URL', 'http://192.168.137.6')
+ESP32_CAMERA_URL = os.environ.get('ESP32_CAMERA_URL', 'http://192.168.137.218')
+ESP32_MOTOR_IP = os.environ.get('ESP32_MOTOR_IP', '192.168.137.193')
+ESP32_PIN_D15_IP = os.environ.get('ESP32_PIN_D15_IP', '192.168.137.218')  # Updated to ESP32 IP
+ESP32_BUTTON_DRIVER_ID = os.environ.get('ESP32_BUTTON_DRIVER_ID', None)
 
 # OpenAI API Configuration
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', 'your-openai-api-key-here')

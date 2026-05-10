@@ -3,6 +3,7 @@ import os
 import json
 import sys
 import math
+import tempfile
 import requests
 import re
 from datetime import datetime
@@ -20,6 +21,15 @@ import numpy as np
 from PIL import Image
 
 from .models import Device, Location, Alert, Driver, User
+
+LAST_BUTTON_EVENT = None
+
+def set_last_button_event(event_data):
+    global LAST_BUTTON_EVENT
+    event_data['timestamp'] = timezone.now().isoformat()
+    event_data['source'] = 'd13_button'
+    LAST_BUTTON_EVENT = event_data
+    return event_data
 
 
 def home(request):
@@ -781,3 +791,513 @@ def delete_user(request):
     except Exception as e:
         print(f"[ERROR] Failed to delete user {user_id}: {e}", file=sys.stderr)
         return JsonResponse({'error': f'Failed to delete user: {str(e)}'}, status=500)
+
+
+@csrf_exempt
+def activate_motor(request):
+    """
+    API endpoint to activate motor on ESP32
+    POST /api/activate-motor/
+    
+    Receives activation request from dashboard
+    Communicates with ESP32 motor controller
+    
+    Configuration: Set ESP32_MOTOR_IP in settings.py or environment variable
+    """
+    if request.method != 'POST':
+        return HttpResponseBadRequest('POST required')
+
+    # Get ESP32 motor controller IP from settings
+    ESP32_MOTOR_IP = getattr(settings, 'ESP32_MOTOR_IP', '192.168.137.193')
+    ESP32_MOTOR_PORT = 80
+    MOTOR_ENDPOINT = f"http://{ESP32_MOTOR_IP}:{ESP32_MOTOR_PORT}/motor/activate"
+    
+    print(f"\n{'='*70}", file=sys.stderr)
+    print(f"[MOTOR ACTIVATION] Request received from dashboard", file=sys.stderr)
+    print(f"{'='*70}", file=sys.stderr)
+    print(f"[MOTOR] Target ESP32: {MOTOR_ENDPOINT}", file=sys.stderr)
+    print(f"[MOTOR] Config: ESP32_MOTOR_IP = {ESP32_MOTOR_IP}", file=sys.stderr)
+    
+    try:
+        # Send activation request to ESP32
+        print(f"[MOTOR] Sending POST request to ESP32...", file=sys.stderr)
+        response = requests.post(
+            MOTOR_ENDPOINT,
+            json={},
+            timeout=3,
+            headers={'Content-Type': 'application/json'}
+        )
+        
+        print(f"[MOTOR] Response Status: {response.status_code}", file=sys.stderr)
+        print(f"[MOTOR] Response Body: {response.text}", file=sys.stderr)
+        
+        if response.status_code == 200:
+            try:
+                motor_data = response.json()
+                print(f"[MOTOR] ✅ SUCCESS! Motors activated", file=sys.stderr)
+                print(f"[MOTOR] Response: {json.dumps(motor_data, indent=2)}", file=sys.stderr)
+                print(f"{'='*70}\n", file=sys.stderr)
+                
+                return JsonResponse({
+                    'status': 'success',
+                    'message': 'Motors activated for 5 seconds',
+                    'esp32_response': motor_data
+                })
+            except Exception as e:
+                print(f"[MOTOR] Response JSON parse error: {str(e)}", file=sys.stderr)
+                return JsonResponse({
+                    'status': 'success',
+                    'message': 'Motors activated (response not JSON)'
+                })
+        else:
+            print(f"[MOTOR] ❌ ESP32 returned error status", file=sys.stderr)
+            print(f"{'='*70}\n", file=sys.stderr)
+            return JsonResponse({
+                'status': 'error',
+                'message': f'ESP32 returned status {response.status_code}',
+                'esp32_status': response.status_code
+            }, status=400)
+    
+    except requests.exceptions.Timeout:
+        print(f"[MOTOR] ❌ TIMEOUT - ESP32 not responding (3 seconds)", file=sys.stderr)
+        print(f"[MOTOR] Check if ESP32 IP is correct: {ESP32_MOTOR_IP}", file=sys.stderr)
+        print(f"[MOTOR] Update ESP32_MOTOR_IP in settings.py or .env file", file=sys.stderr)
+        print(f"{'='*70}\n", file=sys.stderr)
+        return JsonResponse({
+            'status': 'error',
+            'message': 'ESP32 motor controller timeout',
+            'help': f'Check if ESP32 IP is correct. Currently configured: {ESP32_MOTOR_IP}. Update in settings.py or set ESP32_MOTOR_IP environment variable.',
+            'esp32_ip': ESP32_MOTOR_IP
+        }, status=408)
+    
+    except requests.exceptions.ConnectionError:
+        print(f"[MOTOR] ❌ CONNECTION ERROR - Cannot reach ESP32", file=sys.stderr)
+        print(f"[MOTOR] Target: {MOTOR_ENDPOINT}", file=sys.stderr)
+        print(f"[MOTOR] Configured IP: {ESP32_MOTOR_IP}", file=sys.stderr)
+        print(f"[MOTOR] Possible issues:", file=sys.stderr)
+        print(f"  1. Wrong ESP32 IP address", file=sys.stderr)
+        print(f"  2. ESP32 is offline", file=sys.stderr)
+        print(f"  3. Network connectivity issue", file=sys.stderr)
+        print(f"  4. Firewall blocking port {ESP32_MOTOR_PORT}", file=sys.stderr)
+        print(f"{'='*70}\n", file=sys.stderr)
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Cannot connect to ESP32 motor controller',
+            'help': 'Check ESP32 IP, network connectivity, and firewall. Update ESP32_MOTOR_IP in settings.py if incorrect.',
+            'esp32_ip': ESP32_MOTOR_IP,
+            'esp32_url': MOTOR_ENDPOINT
+        }, status=503)
+    
+    except Exception as e:
+        print(f"[MOTOR] ❌ UNEXPECTED ERROR: {str(e)}", file=sys.stderr)
+        print(f"[MOTOR] Error Type: {type(e).__name__}", file=sys.stderr)
+        print(f"[MOTOR] Traceback: {str(e)}", file=sys.stderr)
+        print(f"{'='*70}\n", file=sys.stderr)
+        return JsonResponse({
+            'status': 'error',
+            'message': f'Unexpected error: {str(e)}',
+            'error_type': type(e).__name__
+        }, status=500)
+
+
+def get_button_trigger_driver(driver_id=None, device_identifier=None):
+    if driver_id:
+        try:
+            return Driver.objects.select_related('device').get(id=int(driver_id))
+        except Driver.DoesNotExist:
+            return None
+
+    if device_identifier:
+        driver = Driver.objects.select_related('device').filter(device__identifier=device_identifier).first()
+        if driver:
+            return driver
+
+    env_driver_id = getattr(settings, 'ESP32_BUTTON_DRIVER_ID', None) or os.environ.get('ESP32_BUTTON_DRIVER_ID')
+    if env_driver_id:
+        try:
+            return Driver.objects.select_related('device').get(id=int(env_driver_id))
+        except Driver.DoesNotExist:
+            return None
+
+    return Driver.objects.select_related('device').first()
+
+
+def activate_pin_d15_to_esp32():
+    ESP32_PIN_D15_IP = getattr(settings, 'ESP32_PIN_D15_IP', os.environ.get('ESP32_PIN_D15_IP', '192.168.137.228'))
+    ESP32_PORT = 80
+    PIN_ENDPOINT = f"http://{ESP32_PIN_D15_IP}:{ESP32_PORT}/activate-pin-d15"
+    
+    try:
+        response = requests.post(
+            PIN_ENDPOINT,
+            json={},
+            timeout=5,
+            headers={'Content-Type': 'application/json'}
+        )
+        if response.status_code == 200:
+            try:
+                return {'success': True, 'data': response.json()}
+            except Exception:
+                return {'success': True, 'data': response.text}
+        else:
+            return {'success': False, 'status_code': response.status_code, 'data': response.text}
+    except requests.exceptions.Timeout:
+        return {'success': False, 'error': 'timeout', 'message': f'ESP32 timeout at {ESP32_PIN_D15_IP}'}
+    except requests.exceptions.ConnectionError:
+        return {'success': False, 'error': 'connection_error', 'message': f'Cannot connect to ESP32 at {ESP32_PIN_D15_IP}'}
+    except Exception as exc:
+        return {'success': False, 'error': 'unexpected', 'message': str(exc)}
+
+
+def save_temp_image(data_bytes, suffix='.jpg'):
+    fd, path = tempfile.mkstemp(suffix=suffix)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data_bytes)
+        return path
+    except Exception:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise
+
+
+def parse_image_payload(payload_image):
+    if isinstance(payload_image, str):
+        if payload_image.startswith('data:image/'):
+            payload_image = payload_image.split(',', 1)[1]
+        return base64.b64decode(payload_image)
+    elif isinstance(payload_image, bytes):
+        return payload_image
+    else:
+        raise ValueError('Unsupported captured image format')
+
+
+def get_face_embedding(image_path):
+    result = DeepFace.represent(
+        img_path=image_path,
+        model_name='Facenet',
+        detector_backend='mtcnn',
+        enforce_detection=True
+    )
+    if not result or not isinstance(result, list) or 'embedding' not in result[0]:
+        raise RuntimeError('Unable to extract face embedding from image')
+    return np.array(result[0]['embedding'], dtype=float)
+
+
+def compare_embeddings(a, b):
+    norm_a = np.linalg.norm(a)
+    norm_b = np.linalg.norm(b)
+    if norm_a == 0 or norm_b == 0:
+        return 0.0
+    return float(np.dot(a, b) / (norm_a * norm_b))
+
+
+def authenticate_against_driver(captured_image, driver):
+    if not driver.image:
+        raise RuntimeError('Driver reference image is missing')
+
+    image_bytes = parse_image_payload(captured_image)
+    temp_image_path = save_temp_image(image_bytes)
+    try:
+        captured_embedding = get_face_embedding(temp_image_path)
+        driver_image_path = os.path.join(settings.MEDIA_ROOT, driver.image.name)
+        driver_embedding = get_face_embedding(driver_image_path)
+        similarity = compare_embeddings(captured_embedding, driver_embedding)
+        distance = 1.0 - similarity
+
+        if distance < 0.3:
+            result = 'pass'
+            message = f'Authenticated as {driver.name}'
+        elif distance < 0.5:
+            result = 'uncertain'
+            message = f'Uncertain match with {driver.name} ({similarity * 100:.1f}% similarity)'
+        else:
+            result = 'fail'
+            message = f'Authentication failed. Best match: {driver.name} ({similarity * 100:.1f}% similarity)'
+
+        return {
+            'result': result,
+            'message': message,
+            'user': driver.name,
+            'similarity': round(similarity * 100, 1),
+            'distance': round(distance, 4),
+        }
+    finally:
+        try:
+            os.remove(temp_image_path)
+        except OSError:
+            pass
+
+
+def authenticate_with_registered_users(captured_image):
+    users = User.objects.filter(face_image__isnull=False, is_active=True).exclude(face_embedding__isnull=True)
+    if not users:
+        return {'result': 'fail', 'message': 'No registered users found with valid face data', 'similarity': 0, 'user': None}
+
+    image_bytes = parse_image_payload(captured_image)
+    temp_image_path = save_temp_image(image_bytes)
+    try:
+        captured_embedding = get_face_embedding(temp_image_path)
+
+        best_match = None
+        best_distance = float('inf')
+        best_similarity = 0.0
+
+        for user in users:
+            try:
+                stored_embedding = user.face_embedding.get('embedding')
+                if not stored_embedding:
+                    continue
+                stored_vector = np.array(stored_embedding, dtype=float)
+                similarity = compare_embeddings(captured_embedding, stored_vector)
+                distance = 1.0 - similarity
+                if distance < best_distance:
+                    best_distance = distance
+                    best_similarity = similarity
+                    best_match = user
+            except Exception as exc:
+                print(f"[AUTH] Failed comparing user {user.name}: {exc}", file=sys.stderr)
+                continue
+
+        if best_match:
+            similarity_percentage = best_similarity * 100
+            if best_distance < 0.3:
+                result = 'pass'
+                message = f'Authenticated as {best_match.name}'
+            elif best_distance < 0.5:
+                result = 'uncertain'
+                message = f'Uncertain match with {best_match.name} ({similarity_percentage:.1f}% similarity)'
+            else:
+                result = 'fail'
+                message = f'Authentication failed. Best match: {best_match.name} ({similarity_percentage:.1f}% similarity)'
+
+            return {
+                'result': result,
+                'message': message,
+                'user': best_match.name,
+                'similarity': round(best_similarity * 100, 1),
+                'distance': round(best_distance, 4),
+            }
+
+        return {'result': 'fail', 'message': 'No registered users found', 'similarity': 0, 'user': None}
+    finally:
+        try:
+            os.remove(temp_image_path)
+        except OSError:
+            pass
+
+
+def authenticate_driver_or_users(captured_image, driver=None):
+    if driver and driver.image:
+        return authenticate_against_driver(captured_image, driver)
+    return authenticate_with_registered_users(captured_image)
+
+
+def button_trigger_status(request):
+    if request.method != 'GET':
+        return HttpResponseBadRequest('GET required')
+
+    if LAST_BUTTON_EVENT is None:
+        return JsonResponse({'status': 'idle', 'message': 'No button events yet', 'timestamp': None})
+
+    return JsonResponse(LAST_BUTTON_EVENT)
+
+
+@csrf_exempt
+def esp_button_trigger(request):
+    if request.method != 'POST':
+        return HttpResponseBadRequest('POST required')
+
+    try:
+        payload = json.loads(request.body.decode('utf-8'))
+    except Exception as e:
+        print(f"[BUTTON TRIGGER] Invalid JSON received: {e}", file=sys.stderr)
+        return HttpResponseBadRequest('invalid json')
+
+    driver_id = payload.get('driver_id')
+    device_identifier = payload.get('device_id') or payload.get('device_identifier')
+    driver = get_button_trigger_driver(driver_id, device_identifier)
+
+    print(f"\n{'='*70}", file=sys.stderr)
+    print(f"[BUTTON TRIGGER] ESP32 Button Pressed", file=sys.stderr)
+    print(f"[BUTTON TRIGGER] Device ID: {device_identifier}", file=sys.stderr)
+    print(f"[BUTTON TRIGGER] Driver: {driver.name if driver else 'None - will check registered users'}", file=sys.stderr)
+    print(f"{'='*70}", file=sys.stderr)
+
+    pending_event = {
+        'status': 'pending',
+        'message': 'Button triggered. Performing face recognition...',
+        'device_id': device_identifier,
+        'driver_id': driver.id if driver else None,
+    }
+    set_last_button_event(pending_event)
+
+    # Capture image from ESP32 camera
+    captured_image = payload.get('captured_image')
+    if not captured_image:
+        try:
+            print(f"[BUTTON TRIGGER] No image provided. Attempting server-side capture from {getattr(settings, 'ESP32_CAMERA_URL', 'unknown')}", file=sys.stderr)
+            frame_bytes = capture_camera_frame_bytes()
+            captured_image = f"data:image/jpeg;base64,{base64.b64encode(frame_bytes).decode('utf-8')}"
+            print(f"[BUTTON TRIGGER] Image captured from camera", file=sys.stderr)
+        except Exception as exc:
+            print(f"[BUTTON TRIGGER] ❌ Server-side camera capture failed: {exc}", file=sys.stderr)
+            print(f"[BUTTON TRIGGER] Solution: Have ESP32 send 'captured_image' in request payload as base64 JPEG", file=sys.stderr)
+            event = {
+                'status': 'error',
+                'message': 'Unable to capture image. ESP32 should send captured_image in request payload.',
+                'details': str(exc),
+                'solution': 'Configure ESP32 to encode and send image data with button trigger request',
+                'driver_id': driver.id if driver else None,
+                'device_id': device_identifier,
+            }
+            set_last_button_event(event)
+            return JsonResponse(event, status=500)
+    elif not captured_image.startswith('data:image/'):
+        captured_image = f"data:image/jpeg;base64,{captured_image}"
+
+    # Perform face recognition
+    print(f"[BUTTON TRIGGER] Starting face recognition...", file=sys.stderr)
+    try:
+        # If driver exists and has image, try driver authentication first
+        # Otherwise, authenticate against all registered users
+        auth_result = authenticate_driver_or_users(captured_image, driver if driver and driver.image else None)
+        print(f"[BUTTON TRIGGER] Face recognition result: {auth_result['result']}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[BUTTON TRIGGER] Face recognition failure: {exc}", file=sys.stderr)
+        event = {
+            'status': 'error',
+            'message': 'Face recognition failed',
+            'details': str(exc),
+            'driver_id': driver.id if driver else None,
+            'device_id': device_identifier,
+        }
+        set_last_button_event(event)
+        return JsonResponse(event, status=500)
+
+    result = {
+        'status': 'ok',
+        'result': auth_result['result'],
+        'message': auth_result['message'],
+        'user': auth_result.get('user'),
+        'similarity': auth_result.get('similarity'),
+        'driver_id': driver.id if driver else None,
+        'device_id': device_identifier,
+    }
+
+    # Only activate PIN D15 if authentication passes
+    if auth_result['result'] == 'pass':
+        print(f"[BUTTON TRIGGER] ✅ Authentication PASSED - Activating PIN D15", file=sys.stderr)
+        pin_result = activate_pin_d15_to_esp32()
+        result['pin_d15'] = pin_result
+        if not pin_result.get('success'):
+            result['pin_d15_error'] = pin_result
+        print(f"[BUTTON TRIGGER] PIN D15 activation result: {pin_result}", file=sys.stderr)
+    else:
+        print(f"[BUTTON TRIGGER] ❌ Authentication {auth_result['result'].upper()} - PIN D15 NOT activated", file=sys.stderr)
+
+    print(f"{'='*70}\n", file=sys.stderr)
+    set_last_button_event(result)
+    return JsonResponse(result)
+
+
+@csrf_exempt
+def activate_pin_d15(request):
+    """
+    API endpoint to activate pin D15 on ESP32 for 10 seconds
+    POST /api/activate-pin-d15/
+    
+    Used for triggered actions like face authentication
+    Communicates with ESP32 /activate-pin-d15 endpoint
+    
+    Configuration: Set ESP32_PIN_D15_IP in settings.py or environment variable
+    """
+    if request.method != 'POST':
+        return HttpResponseBadRequest('POST required')
+
+    # Get ESP32 IP from settings
+    ESP32_PIN_D15_IP = getattr(settings, 'ESP32_PIN_D15_IP', os.environ.get('ESP32_PIN_D15_IP', '192.168.137.193'))
+    ESP32_PORT = 80
+    PIN_ENDPOINT = f"http://{ESP32_PIN_D15_IP}:{ESP32_PORT}/activate-pin-d15"
+    
+    print(f"\n{'='*70}", file=sys.stderr)
+    print(f"[PIN D15] Request received to activate pin D15", file=sys.stderr)
+    print(f"{'='*70}", file=sys.stderr)
+    print(f"[PIN D15] Target ESP32: {PIN_ENDPOINT}", file=sys.stderr)
+    print(f"[PIN D15] Config: ESP32_PIN_D15_IP = {ESP32_PIN_D15_IP}", file=sys.stderr)
+    
+    try:
+        # Send activation request to ESP32
+        print(f"[PIN D15] Sending POST request to ESP32...", file=sys.stderr)
+        response = requests.post(
+            PIN_ENDPOINT,
+            json={},
+            timeout=5,
+            headers={'Content-Type': 'application/json'}
+        )
+        
+        print(f"[PIN D15] Response Status: {response.status_code}", file=sys.stderr)
+        print(f"[PIN D15] Response Body: {response.text}", file=sys.stderr)
+        
+        if response.status_code == 200:
+            try:
+                pin_data = response.json()
+                print(f"[PIN D15] ✅ SUCCESS! Pin D15 activated for 10 seconds", file=sys.stderr)
+                print(f"[PIN D15] Response: {json.dumps(pin_data, indent=2)}", file=sys.stderr)
+                print(f"{'='*70}\n", file=sys.stderr)
+                
+                return JsonResponse({
+                    'status': 'success',
+                    'message': 'Pin D15 activated for 10 seconds',
+                    'esp32_response': pin_data
+                })
+            except Exception as e:
+                print(f"[PIN D15] Response JSON parse error: {str(e)}", file=sys.stderr)
+                return JsonResponse({
+                    'status': 'success',
+                    'message': 'Pin D15 activated (response not JSON)'
+                })
+        else:
+            print(f"[PIN D15] ❌ ESP32 returned error status", file=sys.stderr)
+            print(f"{'='*70}\n", file=sys.stderr)
+            return JsonResponse({
+                'status': 'error',
+                'message': f'ESP32 returned status {response.status_code}',
+                'esp32_status': response.status_code
+            }, status=400)
+    
+    except requests.exceptions.Timeout:
+        print(f"[PIN D15] ❌ TIMEOUT - ESP32 not responding (5 seconds)", file=sys.stderr)
+        print(f"[PIN D15] Check if ESP32 IP is correct: {ESP32_PIN_D15_IP}", file=sys.stderr)
+        print(f"{'='*70}\n", file=sys.stderr)
+        return JsonResponse({
+            'status': 'error',
+            'message': 'ESP32 timeout',
+            'help': f'Check if ESP32 IP is correct. Currently configured: {ESP32_PIN_D15_IP}',
+            'esp32_ip': ESP32_PIN_D15_IP
+        }, status=408)
+    
+    except requests.exceptions.ConnectionError:
+        print(f"[PIN D15] ❌ CONNECTION ERROR - Cannot reach ESP32", file=sys.stderr)
+        print(f"[PIN D15] Target: {PIN_ENDPOINT}", file=sys.stderr)
+        print(f"[PIN D15] Configured IP: {ESP32_PIN_D15_IP}", file=sys.stderr)
+        print(f"{'='*70}\n", file=sys.stderr)
+        return JsonResponse({
+            'status': 'error',
+            'message': 'Cannot connect to ESP32',
+            'help': 'Check ESP32 IP and network connectivity',
+            'esp32_ip': ESP32_PIN_D15_IP,
+            'esp32_url': PIN_ENDPOINT
+        }, status=503)
+    
+    except Exception as e:
+        print(f"[PIN D15] ❌ UNEXPECTED ERROR: {str(e)}", file=sys.stderr)
+        print(f"[PIN D15] Error Type: {type(e).__name__}", file=sys.stderr)
+        print(f"{'='*70}\n", file=sys.stderr)
+        return JsonResponse({
+            'status': 'error',
+            'message': f'Unexpected error: {str(e)}',
+            'error_type': type(e).__name__
+        }, status=500)
