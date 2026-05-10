@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Motor Test</title>
+    <style>
+        body { font-family: Arial; text-align: center; padding: 50px; background: #1a1a1a; color: #fff; }
+        h1 { color: #0ea5e9; }
+        input { padding: 10px; font-size: 16px; width: 300px; }
+        button { padding: 15px 30px; font-size: 18px; background: #ff4444; color: white; border: none; border-radius: 5px; cursor: pointer; margin: 10px; }
+        button:hover { background: #ff6666; }
+        #output { background: #0a0a0a; padding: 20px; border-radius: 5px; margin-top: 20px; text-align: left; font-family: monospace; }
+        .success { color: #22c55e; }
+        .error { color: #ef4444; }
+        .info { color: #0ea5e9; }
+    </style>
+</head>
+<body>
+    <h1>🔌 Motor Control Test</h1>
+    
+    <div>
+        <label>ESP32 IP Address:</label><br>
+        <input type="text" id="ipInput" placeholder="192.168.137.6" value="192.168.137.193">
+    </div>
+
+    <div style="margin-top: 20px;">
+        <button onclick="activateMotor()">🔴 ACTIVATE MOTORS (5 sec)</button>
+        <button onclick="checkStatus()">📊 Check Status</button>
+        <button onclick="clearLog()">🗑️ Clear Log</button>
+    </div>
+
+    <div id="output"></div>
+
+    <script>
+        const output = document.getElementById('output');
+
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const className = type;
+            output.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function clearLog() {
+            output.innerHTML = '';
+            log('Log cleared', 'info');
+        }
+
+        async function activateMotor() {
+            const ip = document.getElementById('ipInput').value;
+            const url = `http://${ip}:80/motor/activate`;
+            
+            log('═══════════════════════════════════════', 'info');
+            log('🔴 MOTOR ACTIVATION TRIGGERED', 'info');
+            log('═══════════════════════════════════════', 'info');
+            log(`Target: ${url}`, 'info');
+            log('Sending POST request...', 'info');
+
+            try {
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', url, true);
+                xhr.timeout = 3000;
+
+                xhr.onload = function() {
+                    log(`Response received (Status: ${xhr.status})`, 'info');
+                    if (xhr.status === 200) {
+                        log(xhr.responseText, 'success');
+                        log('✅ MOTORS ACTIVATED SUCCESSFULLY!', 'success');
+                    } else {
+                        log(`Error status: ${xhr.status}`, 'error');
+                    }
+                };
+
+                xhr.onerror = function() {
+                    log('❌ Connection Error - ESP32 not reachable', 'error');
+                    log(`Check if IP ${ip} is correct`, 'error');
+                };
+
+                xhr.ontimeout = function() {
+                    log('❌ Request Timeout (3 seconds)', 'error');
+                    log('ESP32 may be offline', 'error');
+                };
+
+                xhr.send();
+                log('Request sent!', 'success');
+
+            } catch (error) {
+                log(`❌ Exception: ${error.message}`, 'error');
+            }
+        }
+
+        async function checkStatus() {
+            const ip = document.getElementById('ipInput').value;
+            const url = `http://${ip}:80/motor/status`;
+
+            log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', 'info');
+            log('📊 CHECKING STATUS', 'info');
+            log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', 'info');
+            log(`Target: ${url}`, 'info');
+
+            try {
+                const response = await fetch(url, { mode: 'no-cors' });
+                log(`Response received (Status: ${response.status})`, 'info');
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    log(`Status: ${JSON.stringify(data, null, 2)}`, 'success');
+                } else {
+                    log(`Status code: ${response.status}`, 'info');
+                }
+            } catch (error) {
+                log(`Error: ${error.message}`, 'error');
+            }
+        }
+
+        // Initial message
+        log('Motor Control Test Started', 'info');
+        log('Enter ESP32 IP and click buttons', 'info');
+    </script>
+</body>
+</html>

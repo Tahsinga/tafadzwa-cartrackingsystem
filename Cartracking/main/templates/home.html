@@ -1770,6 +1770,78 @@
       modalBackdrop.style.display = 'block';
     }
 
+    let lastPendingCaptureTimestamp = null;
+    let isSendingButtonCameraCapture = false;
+
+    async function captureAndSendButtonTriggerImage(eventData) {
+      if (isSendingButtonCameraCapture) {
+        return;
+      }
+      if (!eventData || !eventData.device_id) {
+        console.warn('Button trigger pending event missing device_id');
+        return;
+      }
+
+      isSendingButtonCameraCapture = true;
+      try {
+        if (!isCameraStreamActive) {
+          cameraStreamBox.style.display = 'block';
+          startCameraStream();
+          cameraToggleBtn.innerHTML = '<i class="fas fa-video-slash"></i>';
+          cameraToggleBtn.title = 'Hide Camera Stream';
+          showToast('Open PC camera for button authentication...', 'info');
+          const startTime = Date.now();
+          while (!isCameraStreamActive && Date.now() - startTime < 8000) {
+            await new Promise(r => setTimeout(r, 200));
+          }
+        }
+
+        if (!isCameraStreamActive) {
+          showToast('PC camera is not active. Please allow camera permissions.', 'warning');
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = cameraStreamVideo.videoWidth || 640;
+        canvas.height = cameraStreamVideo.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(cameraStreamVideo, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+        showToast('Sending PC camera image for button authentication...', 'info');
+        const response = await fetch('/api/esp-button-trigger/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            device_id: eventData.device_id,
+            captured_image: dataUrl
+          })
+        });
+
+        const resultData = await response.json();
+        if (!response.ok) {
+          showToast(`Button auth failed: ${resultData.message || response.statusText}`, 'error');
+          console.error('Button auth error:', resultData);
+          return;
+        }
+
+        if (resultData.status === 'ok') {
+          showToast(`Button auth completed: ${resultData.message}`, resultData.result === 'pass' ? 'success' : 'warning');
+          showButtonAuthModal(resultData);
+        } else if (resultData.status === 'pending') {
+          showToast('Button trigger still pending. Awaiting image capture...', 'info');
+        } else {
+          showToast(`Button auth error: ${resultData.message || 'Unknown error'}`, 'error');
+          showButtonAuthModal(resultData);
+        }
+      } catch (err) {
+        console.error('Button trigger camera auth failed:', err);
+        showToast('Button camera authentication failed', 'error');
+      } finally {
+        isSendingButtonCameraCapture = false;
+      }
+    }
+
     async function pollButtonTriggerEvents() {
       try {
         const response = await fetch('/api/button-trigger-status/?_=' + Date.now(), { cache: 'no-store' });
@@ -1795,8 +1867,12 @@
         lastButtonEventTimestamp = eventData.timestamp;
 
         if (eventData.status === 'pending') {
-          showToast('🔄 D13 button pressed - performing face recognition...', 'info');
+          showToast('🔄 D13 button pressed - awaiting PC camera authentication...', 'info');
           showButtonAuthModal(eventData);
+          if (eventData.timestamp !== lastPendingCaptureTimestamp) {
+            lastPendingCaptureTimestamp = eventData.timestamp;
+            captureAndSendButtonTriggerImage(eventData);
+          }
         } else if (eventData.status === 'ok') {
           // Handle different result types
           if (eventData.result === 'pass') {
@@ -1831,9 +1907,6 @@
         console.error('Button trigger polling error:', err);
       }
     }
-
-    pollButtonTriggerEvents();
-    setInterval(pollButtonTriggerEvents, 2000);
 
     // Hamburger menu
     document.getElementById('hamburger-btn')?.addEventListener('click', (e) => {
@@ -2567,6 +2640,10 @@
       const response = await fetch(dataUrl);
       return await response.blob();
     }
+
+    // Start polling after camera capture functions are defined.
+    pollButtonTriggerEvents();
+    setInterval(pollButtonTriggerEvents, 2000);
 
     window.authenticateFromCamera = async function() {
       if (!isCameraStreamActive) {

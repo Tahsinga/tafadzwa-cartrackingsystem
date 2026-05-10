@@ -1144,17 +1144,15 @@ def esp_button_trigger(request):
             print(f"[BUTTON TRIGGER] Image captured from camera", file=sys.stderr)
         except Exception as exc:
             print(f"[BUTTON TRIGGER] ❌ Server-side camera capture failed: {exc}", file=sys.stderr)
-            print(f"[BUTTON TRIGGER] Solution: Have ESP32 send 'captured_image' in request payload as base64 JPEG", file=sys.stderr)
-            event = {
-                'status': 'error',
-                'message': 'Unable to capture image. ESP32 should send captured_image in request payload.',
-                'details': str(exc),
-                'solution': 'Configure ESP32 to encode and send image data with button trigger request',
-                'driver_id': driver.id if driver else None,
+            print(f"[BUTTON TRIGGER] Solution: Have ESP32 send 'captured_image' in request payload as base64 JPEG or use browser camera capture.", file=sys.stderr)
+            pending_event = {
+                'status': 'pending',
+                'message': 'Button pressed. Awaiting browser PC camera image.',
                 'device_id': device_identifier,
+                'driver_id': driver.id if driver else None,
             }
-            set_last_button_event(event)
-            return JsonResponse(event, status=500)
+            set_last_button_event(pending_event)
+            return JsonResponse(pending_event)
     elif not captured_image.startswith('data:image/'):
         captured_image = f"data:image/jpeg;base64,{captured_image}"
 
